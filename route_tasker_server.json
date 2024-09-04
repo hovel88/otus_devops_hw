@@ -1,0 +1,50 @@
+{
+    "address": "0.0.0.0",
+    "port": 5050,
+    "bus_park": [
+        {
+            "VGN": "1000",
+            "boardID": "777777777",
+            "tasks": [
+                {
+                    "route_id": "1",
+                    "route_dir": 0,
+                    "order_number": 11,
+                    "trip_number": 12,
+                    "table_number": 102,
+                    "trip_short_name": "00",
+                    "trip_id": "1"
+                },
+                {
+                    "route_id": "1",
+                    "route_dir": 1,
+                    "order_number": 11,
+                    "trip_number": 12,
+                    "table_number": 101,
+                    "trip_short_name": "00",
+                    "trip_id": "1"
+                }
+            ]
+        },
+        {
+            "VGN": "2000",
+            "boardID": "777777777",
+            "tasks": [
+                {
+                    "route_id": "1877",
+                    "route_dir": 3,
+                    "order_number": 1,
+                    "trip_number": 2,
+                    "table_number": 3,
+                    "trip_short_name": "00",
+                    "trip_id": "55034"
+                }
+            ]
+        },
+        {
+            "VGN": "3000",
+            "boardID": "777777777",
+            "tasks": []
+        }
+    ]
+}
