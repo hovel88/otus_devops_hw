@@ -1,6 +1,10 @@
 # lachugin_project
 
+Сервисный файл поместить в `/etc/systemd/system/route_tasker_server.service`
+Включить службу:
 
+- sudo systemctl enable
+- sudo systemctl start
 
 ## Getting started
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Utility plays role of HTTP-API REST server for routetasker module.
+
+[Service]
+Type=idle
+User=user
+WorkingDirectory=/home/user
+ExecStart=/bin/bash -c '/usr/bin/python3 route_tasker_server.py'
+
+[Install]
+WantedBy=multi-user.target
