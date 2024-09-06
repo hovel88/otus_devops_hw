@@ -5,7 +5,7 @@
 Для сборки Docker-образа:
 
 - перейти в каталог `src/`
-- выполнить команду `docker build -t route_tasker_server .`
+- выполнить команду `docker build -t route_tasker_server -f Dockerfile.server .`
 - убедиться, что собрался новый образ
 
 ```bash
