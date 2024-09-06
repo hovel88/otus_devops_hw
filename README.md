@@ -1,5 +1,84 @@
 # lachugin_project
 
+## ДЗ 5: Docker
+
+Создан репозиторий (**lachugin88/route-tasker**) на Docker Hub. Туда запушен образ службы под версией 1 (**v1**).
+Поднята виртуальная машина, на ней установлен docker.
+Ключ доступа - такой же как и для бастионного хоста.
+
+Проверка доступности образов:
+
+- убедиться, что никаких образов на ВМ нет
+
+```bash
+$ docker image ls
+REPOSITORY   TAG       IMAGE ID   CREATED   SIZE
+```
+
+- убедиться, что служба не запущена (никто не отвечает на REST-API запросы)
+
+```bash
+$ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+curl: (7) Failed to connect to 127.0.0.1 port 5050 after 0 ms: Couldn't connect to server
+```
+
+- спуллить образ с Docker Hub, репозиторий lachugin88/route-tasker (версия v1). убедиться, что репозиторий создан и в него загружен необходимый образ
+
+```bash
+$ docker pull lachugin88/route-tasker:v1
+v1: Pulling from lachugin88/route-tasker
+c6a83fedfae6: Pull complete 
+65a251014d5d: Pull complete 
+aef954ea7f60: Pull complete 
+84bd4599e62c: Pull complete 
+dce1d9590abe: Pull complete 
+c76e63202c02: Pull complete 
+565c277c17e0: Pull complete 
+fc24908b1a8e: Pull complete 
+127cc9c63b05: Pull complete 
+Digest: sha256:4b7f8672238685cd4f72a66581fe0e07635297c599efec944c9af9abe11ea849
+Status: Downloaded newer image for lachugin88/route-tasker:v1
+docker.io/lachugin88/route-tasker:v1
+```
+
+- убедиться, что тепрь на ВМ есть образ службы
+
+```bash
+$ docker image ls
+REPOSITORY                TAG       IMAGE ID       CREATED        SIZE
+lachugin88/route-tasker   v1        1e0b5557b8dd   26 hours ago   66.6MB
+```
+
+- запустить контейнер из скаченного образа
+
+```bash
+$ docker run -dt -p 5050:5050 --rm --name routetasker lachugin88/route-tasker:v1
+a2b4856a3909173bf43337156480620cfdd441e88789092f6509298624478804
+```
+
+- убедиться, что контейнер запущен
+
+```bash
+$ docker ps
+CONTAINER ID   IMAGE                        COMMAND                  CREATED         STATUS         PORTS                                       NAMES
+a2b4856a3909   lachugin88/route-tasker:v1   "python3 route_taske…"   8 seconds ago   Up 8 seconds   0.0.0.0:5050->5050/tcp, :::5050->5050/tcp   routetasker
+```
+
+- убедиться, что сервис работает (отвечает на REST-API запросы)
+
+```bash
+$ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+HTTP/1.1 200 OK
+Server: Werkzeug/3.0.4 Python/3.10.14
+Date: Fri, 06 Sep 2024 19:26:41 GMT
+Content-Type: application/json
+Content-Length: 122
+Connection: close
+
+{"order_number":11,"route_dir":0,"route_id":"1","table_number":102,"trip_id":"1","trip_number":12,"trip_short_name":"00"}
+```
+
+
 ## ДЗ 4: Docker
 
 Для сборки Docker-образа:
