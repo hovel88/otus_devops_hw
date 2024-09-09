@@ -1,6 +1,37 @@
 # lachugin_project
 
-## ДЗ 5: Docker
+## ДЗ 3: GitLab && Yandex Cloud
+
+Чтобы развернуть сеть с бастионов через скрипт-файл с помощью команд yc cli, нужно
+
+- перейти в катало `script`
+- запустить скрипт на исполнение, в итоге получем приблизительно такой вывод
+
+```bash
+$ ./hw3_bastion_infra.sh 
+Параметры:
+YC_FOLDER                  = b1g3ilj0grh6j4fqspk2
+YC_ZONE                    = ru-central1-d
+YC_INTERNAL_NET_NAME       = bastion-internal-net
+YC_INTERNAL_SUBNET_NAME    = bastion-internal-subnet
+YC_INTERNAL_SEC_GROUP_NAME = bastion-internal-sg
+YC_EXTERNAL_NET_NAME       = bastion-external-net
+YC_EXTERNAL_SUBNET_NAME    = bastion-external-subnet
+YC_EXTERNAL_SEC_GROUP_NAME = bastion-external-sg
+--- формируем сегмент ВНУТРЕННЕЙ сети бастиона...
+internal_net_id    = enpo95tvevaj1etsiesi
+internal_subnet_id = fl8tlo4llfg05btjbuji
+internal_sgroup_id = enpim4iin3132l6r5r83
+--- формируем сегмент ВНЕШНЕЙ сети бастиона...
+external_net_id    = enpvdekp3cmbkblet0kr
+external_subnet_id = fl8sqtion3kk32eb8oh3
+external_sgroup_id = enpqp9ibk5svjo4lpcdj
+--- запускаем ВМ бастиона и рабочего хоста...
+bastion_host_id = fv4ehvcs9459dkatdb4m
+hidden_host_id  = fv47n9q8n6ciooik7aia
+```
+
+## ДЗ 5: Docker && Docker Registry
 
 Создан репозиторий (**lachugin88/route-tasker**) на Docker Hub. Туда запушен образ службы под версией 1 (**v1**).
 Поднята виртуальная машина, на ней установлен docker.
