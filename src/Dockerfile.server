@@ -2,11 +2,12 @@ FROM python:3.10-alpine
 
 WORKDIR /app
 
+EXPOSE 5050/tcp
 COPY ./server/requirements.txt /app/
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip3 install -r requirements.txt
 
-COPY ./server/route_tasker_server.py ./server/route_tasker_server.json /app/
+COPY ./server/route_tasker_server.py /app/
 
 ENTRYPOINT ["python3"]
 CMD ["route_tasker_server.py"]

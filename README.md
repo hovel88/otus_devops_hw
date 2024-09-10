@@ -1,34 +1,29 @@
 # lachugin_project
 
-## ДЗ 3: GitLab && Yandex Cloud
+## ДЗ 6: Docker && Volumes
 
-Чтобы развернуть сеть с бастионов через скрипт-файл с помощью команд yc cli, нужно
-
-- перейти в катало `script`
-- запустить скрипт на исполнение, в итоге получем приблизительно такой вывод
+- перейти в каталог `src/`
+- создать сеть (пользовательский бридж)
 
 ```bash
-$ ./hw3_bastion_infra.sh 
-Параметры:
-YC_FOLDER                  = b1g3ilj0grh6j4fqspk2
-YC_ZONE                    = ru-central1-d
-YC_INTERNAL_NET_NAME       = bastion-internal-net
-YC_INTERNAL_SUBNET_NAME    = bastion-internal-subnet
-YC_INTERNAL_SEC_GROUP_NAME = bastion-internal-sg
-YC_EXTERNAL_NET_NAME       = bastion-external-net
-YC_EXTERNAL_SUBNET_NAME    = bastion-external-subnet
-YC_EXTERNAL_SEC_GROUP_NAME = bastion-external-sg
---- формируем сегмент ВНУТРЕННЕЙ сети бастиона...
-internal_net_id    = enpo95tvevaj1etsiesi
-internal_subnet_id = fl8tlo4llfg05btjbuji
-internal_sgroup_id = enpim4iin3132l6r5r83
---- формируем сегмент ВНЕШНЕЙ сети бастиона...
-external_net_id    = enpvdekp3cmbkblet0kr
-external_subnet_id = fl8sqtion3kk32eb8oh3
-external_sgroup_id = enpqp9ibk5svjo4lpcdj
---- запускаем ВМ бастиона и рабочего хоста...
-bastion_host_id = fv4ehvcs9459dkatdb4m
-hidden_host_id  = fv47n9q8n6ciooik7aia
+docker network create --driver bridge route_tasker_network
+```
+
+- запустить контейнер под именем **routetasker** из образа **lachugin88/route-tasker:v2**.  
+подключить его к новой сети **route_tasker_network**.  
+пробросить порт 5050 из хоста в контейнер
+
+```bash
+docker run -dt -p 5050:5050 --rm --name routetasker lachugin88/route-tasker:v2
+```
+
+- запустить контейнер под именем **routetasker-db** из образа **lachugin88/route-tasker-db:v1**.  
+подключить его к новой сети **route_tasker_network**.  
+пробросить в контейнер файл `./db/init-db.sh` из хоста в `/docker-entrypoint-initdb.d/init-db.sh` в контейнере. тут содержится скрипт для первоначальной инициализации базы.
+также подключить **volume** для хранения базы на файловой системе хоста. для этого будем использовать локальный каталог `./db/volume_data`.
+
+```bash
+$ docker run -it -v "$(pwd)/db/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh" -v "$(pwd)/db/volume_data:/var/lib/postgresql/data" -e POSTGRES_PASSWORD=ololo --rm --network route_tasker_network --name routetasker-db lachugin88/route-tasker-db:v1
 ```
 
 ## ДЗ 5: Docker && Docker Registry
@@ -115,7 +110,7 @@ Connection: close
 Для сборки Docker-образа:
 
 - перейти в каталог `src/`
-- выполнить команду `docker build -t route_tasker_server -f Dockerfile.server .`
+- выполнить команду `docker build -t route_tasker_server:v1 -f Dockerfile.server .`
 - убедиться, что собрался новый образ
 
 ```bash
@@ -159,6 +154,40 @@ Connection: close
 
 {"order_number":11,"route_dir":0,"route_id":"1","table_number":102,"trip_id":"1","trip_number":12,"trip_short_name":"00"}
 ```
+
+
+
+## ДЗ 3: GitLab && Yandex Cloud
+
+Чтобы развернуть сеть с бастионов через скрипт-файл с помощью команд yc cli, нужно
+
+- перейти в катало `script`
+- запустить скрипт на исполнение, в итоге получем приблизительно такой вывод
+
+```bash
+$ ./hw3_bastion_infra.sh 
+Параметры:
+YC_FOLDER                  = b1g3ilj0grh6j4fqspk2
+YC_ZONE                    = ru-central1-d
+YC_INTERNAL_NET_NAME       = bastion-internal-net
+YC_INTERNAL_SUBNET_NAME    = bastion-internal-subnet
+YC_INTERNAL_SEC_GROUP_NAME = bastion-internal-sg
+YC_EXTERNAL_NET_NAME       = bastion-external-net
+YC_EXTERNAL_SUBNET_NAME    = bastion-external-subnet
+YC_EXTERNAL_SEC_GROUP_NAME = bastion-external-sg
+--- формируем сегмент ВНУТРЕННЕЙ сети бастиона...
+internal_net_id    = enpo95tvevaj1etsiesi
+internal_subnet_id = fl8tlo4llfg05btjbuji
+internal_sgroup_id = enpim4iin3132l6r5r83
+--- формируем сегмент ВНЕШНЕЙ сети бастиона...
+external_net_id    = enpvdekp3cmbkblet0kr
+external_subnet_id = fl8sqtion3kk32eb8oh3
+external_sgroup_id = enpqp9ibk5svjo4lpcdj
+--- запускаем ВМ бастиона и рабочего хоста...
+bastion_host_id = fv4ehvcs9459dkatdb4m
+hidden_host_id  = fv47n9q8n6ciooik7aia
+```
+
 
 ---
 

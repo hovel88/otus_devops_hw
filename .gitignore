@@ -1,6 +1,7 @@
 # IDE
 .vscode/
 
+/src/db/volume_data/*
 */cmd_result
 *.pub
 *.log
