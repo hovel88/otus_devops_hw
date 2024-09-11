@@ -2,9 +2,7 @@
 set -e
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-EOSQL
-  CREATE USER tasker;
-  GRANT ALL PRIVILEGES ON DATABASE postgres TO tasker;
-  CREATE TABLE IF NOT EXISTS bus_tasks (
+  CREATE TABLE IF NOT EXISTS "$DB_TABLE" (
     id                    SERIAL      PRIMARY KEY,
     vgn                   varchar(32) NOT NULL CHECK (vgn <> ''),
     board_id              varchar(32) NOT NULL CHECK (board_id <> ''),
@@ -18,7 +16,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     begin_task            time        DEFAULT '00:00:00',
     end_task              time        DEFAULT '23:59:59'
   );
-  INSERT INTO bus_tasks (vgn, board_id, task_route_id, task_route_dir, task_order_number, task_trip_number, task_table_number, task_trip_short_name, task_trip_id, begin_task, end_task)
+  INSERT INTO "$DB_TABLE" (vgn, board_id, task_route_id, task_route_dir, task_order_number, task_trip_number, task_table_number, task_trip_short_name, task_trip_id, begin_task, end_task)
   VALUES
     ('1000', '777777777', '1', 0, 11, 12, 101, '00', '1', '00:00:00'::time, '03:59:59'::time),
     ('1000', '777777777', '1', 1, 11, 12, 102, '00', '1', '04:00:00'::time, '07:59:59'::time),

@@ -1,8 +1,15 @@
 FROM python:3.10-alpine
+LABEL description="Simple route tasker server based on Flask (REST API)"
 
 WORKDIR /app
-
 EXPOSE 5050/tcp
+
+RUN apk update \
+ && apk add build-base \
+ && apk add libpq \
+ && apk add libpq-dev \
+ && rm -rf /var/cache/apk/*
+
 COPY ./server/requirements.txt /app/
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip3 install -r requirements.txt

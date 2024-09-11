@@ -2,28 +2,86 @@
 
 ## ДЗ 6: Docker && Volumes
 
-- перейти в каталог `src/`
-- создать сеть (пользовательский бридж)
+**Примечание**: для сборки образа **route-tasker-db:v2** используется файл `src/db/init-db.sh`, который кладется в `/docker-entrypoint-initdb.d/init-db.sh` в образе. его задача - произвести первоначальную инициализацию, если база была пуста: т.е. создать таблицу и заполнить ее тестовыми значениями.  
+скрипт запускается, только если база еще не была инициализирована
+
+- создать сеть (пользовательский бридж) с именем **route_tasker_network**
+- создать именованный том **route_tasker_volume** для хранения БД
+- запустить контейнер под именем **routetasker_db** из образа **lachugin88/route-tasker-db:v2**.  
+подключить его к новой сети **route_tasker_network**.  
+подключить к контейнеру том **route_tasker_volume**.  
+пробросить порт **5432** из хоста в контейнер
+- запустить контейнер под именем **routetasker_srv** из образа **lachugin88/route-tasker:v2**.  
+подключить его к сети **route_tasker_network**.  
+пробросить порт **5050** из хоста в контейнер
+
 
 ```bash
 docker network create --driver bridge route_tasker_network
+
+docker volume create route_tasker_volume
+
+docker run -dt --rm \
+  --network route_tasker_network \
+  --volume "route_tasker_volume:/var/lib/postgresql/data" \
+  -p 5432:5432 \
+  -e POSTGRES_PASSWORD=ololo \
+  -e DB_TABLE=route_tasks \
+  --name routetasker_db \
+  lachugin88/route-tasker-db:v2
+
+docker run -dt --rm \
+  --network route_tasker_network \
+  -p 5050:5050 \
+  -e POSTGRES_PASSWORD=ololo \
+  -e DB_TABLE=route_tasks \
+  -e DB_HOST=routetasker_db \
+  --name routetasker_srv \
+  lachugin88/route-tasker:v2
 ```
 
-- запустить контейнер под именем **routetasker** из образа **lachugin88/route-tasker:v2**.  
-подключить его к новой сети **route_tasker_network**.  
-пробросить порт 5050 из хоста в контейнер
+Убеждаемся, что контейнеры запущены
 
 ```bash
-docker run -dt -p 5050:5050 --rm --name routetasker lachugin88/route-tasker:v2
+docker ps
+CONTAINER ID   IMAGE                COMMAND                  CREATED          STATUS          PORTS                                       NAMES
+9d111f30ecd2   route-tasker:v2      "python3 route_taske…"   4 seconds ago    Up 2 seconds    0.0.0.0:5050->5050/tcp, :::5050->5050/tcp   routetasker_srv
+8f4d93a9e91c   route-tasker-db:v2   "docker-entrypoint.s…"   39 minutes ago   Up 39 minutes   0.0.0.0:5432->5432/tcp, :::5432->5432/tcp   routetasker_db
 ```
 
-- запустить контейнер под именем **routetasker-db** из образа **lachugin88/route-tasker-db:v1**.  
-подключить его к новой сети **route_tasker_network**.  
-пробросить в контейнер файл `./db/init-db.sh` из хоста в `/docker-entrypoint-initdb.d/init-db.sh` в контейнере. тут содержится скрипт для первоначальной инициализации базы.
-также подключить **volume** для хранения базы на файловой системе хоста. для этого будем использовать локальный каталог `./db/volume_data`.
+Убеждаемся, что есть сеть
 
 ```bash
-$ docker run -it -v "$(pwd)/db/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh" -v "$(pwd)/db/volume_data:/var/lib/postgresql/data" -e POSTGRES_PASSWORD=ololo --rm --network route_tasker_network --name routetasker-db lachugin88/route-tasker-db:v1
+docker network ls
+NETWORK ID     NAME                   DRIVER    SCOPE
+a6593ca57c4b   bridge                 bridge    local
+2093b6996f28   host                   host      local
+a1ed27b2a6aa   localnet               bridge    local
+b301e406763f   none                   null      local
+a71b3592bd10   route_tasker_network   bridge    local
+```
+
+Убеждаемся, что есть том для БД
+
+```bash
+docker volume ls
+DRIVER    VOLUME NAME
+...
+local     route_tasker_volume
+```
+
+Выполняем REST запрос, чтобы убедиться, что служба, разделенная на 2 контейнера - работает исправно
+
+```bash
+curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+HTTP/1.1 200 OK
+Server: Werkzeug/3.0.4 Python/3.10.15
+Date: Wed, 11 Sep 2024 12:14:22 GMT
+Content-Type: application/json
+Content-Length: 123
+Connection: close
+
+{"order_number":11,"route_dir":1,"route_id":"1","table_number":104,"trip_id":"00","trip_number":12,"trip_short_name":"00"}
 ```
 
 ## ДЗ 5: Docker && Docker Registry

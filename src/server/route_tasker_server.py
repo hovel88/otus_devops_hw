@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
 
-'''Utility plays role of HTTP-API REST server for MNT routetasker module'''
+'''Utility plays role of HTTP-API REST server for routetasker module'''
 
 import os
-import json
 import logging
-from enum import Enum
+import psycopg2 as pgsql
+from time import gmtime, strftime
 from flask import Flask, make_response, jsonify, request
 
 # ---------------------------------------------------------
 # переменные, необходимые для работы
 #
-_server_address = "127.0.0.1"
-_server_port    = 5000
-_roster         = dict()
-_vehicle_tasks  = dict()
-class ConfReader(Enum):
-    BAD_CONFIG      = 1
-    EMPTY_CONFIG    = 2
-    OK_CONFIG       = 3
-_CONFIG_FILE_NAME = "route_tasker_server.json"
+_server_address = "0.0.0.0"
+_server_port    = 5050
+
+_db_table   = os.environ['DB_TABLE']
+_connection = pgsql.connect(host     = os.environ['DB_HOST'],
+                            database = 'postgres',
+                            user     = 'postgres',
+                            password = os.environ['POSTGRES_PASSWORD'])
+_cursor = _connection.cursor()
+
 logging.basicConfig(filename = "route_tasker_server.log",
                     filemode = "w",
                     format   = "%(asctime)s [%(name)s] %(levelname)s -- %(message)s",
@@ -50,115 +51,32 @@ _app.config.update(#DEBUG     = True,
     }
 '''
 
-def read_config():
-    global _server_address
-    global _server_port
-    global _roster
-    global _vehicle_tasks
-
-    ret = ConfReader.BAD_CONFIG
-    pwd  = os.getcwd()
-    file = os.path.join(pwd, _CONFIG_FILE_NAME)
-    print("Finding config file... ", file)
-    if not os.path.exists(file) and os.path.isfile(file):
-        print("Config file '%s' is NOT present", file)
-        print("Utility CAN'T be launched")
-        return ret
-    print("Reading config file... ", file)
-    f = open(file, "r")
-    jsonData = json.load(f)
-    f.close()
-
-    print("Parsing config file...")
-    if "address" not in jsonData:
-        print("param 'address' is NOT present, will used default value", _server_address)
-    else:
-        _server_address = jsonData["address"]
-    if "port" not in jsonData:
-        print("param 'port' is NOT present, will used default value", _server_port)
-    else:
-        _server_port = jsonData["port"]
-    if "bus_park" not in jsonData:
-        print("param 'bus_park' is NOT present")
-    else:
-        if isinstance(jsonData["bus_park"], list):
-            bus_park_vehicles = jsonData["bus_park"]
-            for vehicle in bus_park_vehicles:
-                vgn      = None
-                board_id = None
-                if "VGN" not in vehicle:
-                    print("param 'VGN' is NOT present")
-                else:
-                    vgn = vehicle["VGN"]
-                if "boardID" not in vehicle:
-                    print("param 'boardID' is NOT present")
-                else:
-                    board_id = vehicle["boardID"]
-                if vgn is None or board_id is None:
-                    continue
-                key = (vgn, board_id)
-                val = list()
-                if "tasks" in vehicle and isinstance(vehicle["tasks"], list):
-                    val = vehicle["tasks"]
-                _roster[key]        = val
-                _vehicle_tasks[key] = -1
-
-    if not _roster:
-        ret = ConfReader.EMPTY_CONFIG
-        print("There are NO configured route tasks. Aborting utility")
-    else:
-        ret = ConfReader.OK_CONFIG
-        print("Config file is OK. Starting utility... ")
-    return ret
-
-
-def print_config():
-    _app.logger.info("Server Address  : %s", _server_address)
-    _app.logger.info("Server Port     : %d", _server_port)
-    _app.logger.info("")
-    if not _roster:
-        _app.logger.info("Vehicles park is empty")
-    else:
-        i = 0
-        for key, val in _roster.items():
-            _app.logger.info("Vehicle %d", i)
-            i = i + 1
-            _app.logger.info("  VGN, Board_ID : %s", str(key))
-            _app.logger.info("   #   Route task delail")
-            _app.logger.info("  ---  -----------------")
-            j = 0
-            for task in val:
-                _app.logger.info("  {: >3}  {: <}".format(j, str(task)))
-                j = j + 1
-            _app.logger.info("")
-        _app.logger.info("")
-
 # ---------------------------------------------------------
 # прочие вспомогательные методы
 #
 
-def task_vehicle_in_roster(vgn, board_id, select_new_task):
-    global _vehicle_tasks
-
+def task_vehicle_in_roster(vgn, board_id, current_time):
     if vgn is None or board_id is None:
         # ошибка в параметрах, такого ключа (ТС) в словаре точно нет
         return False, dict()
-    key = (vgn, board_id)
-    if key in _roster:
-        tasks = _roster[key]
-        if not tasks:
-            # такой ключ (ТС) в словаре есть, но для ТС нет маршрутных заданий
-            return True, dict()
-        else:
-            # такой ключ (ТС) в словаре есть, и для ТС есть маршрутное задание
-            num = _vehicle_tasks[key]
-            if select_new_task:
-                num = num + 1
-                if num >= len(tasks):
-                    # крутим задания по кругу
-                    num = 0
-                _vehicle_tasks[key] = num
-            return True, tasks[num]
+
+    request_to_read = "SELECT task_route_id, task_route_dir, task_order_number, task_trip_number, task_table_number, task_trip_short_name, task_trip_id FROM " + _db_table + " WHERE vgn = %s AND board_id= %s AND begin_task <= %s::time AND end_task > %s::time LIMIT 1;"
+    request_params  = (vgn, board_id, current_time, current_time)
+    _cursor.execute(request_to_read, request_params)
+    data = _cursor.fetchall()
+
+    # 0              1               2                  3                 4                  5                     6
+    # task_route_id, task_route_dir, task_order_number, task_trip_number, task_table_number, task_trip_short_name, task_trip_id
+    for row in data:
+        task = dict()
+        task["route_id"]        = row[0]
+        task["route_dir"]       = row[1]
+        task["order_number"]    = row[2]
+        task["trip_number"]     = row[3]
+        task["table_number"]    = row[4]
+        task["trip_short_name"] = row[5]
+        task["trip_id"]         = row[5]
+        return True, task
     # ключа (ТС) с такими параметрами в словаре нет
     return False, dict()
 
@@ -177,8 +95,11 @@ def print_request(req):
 @_app.route("/api/routetask", methods = ['GET'])
 def get_routetask():
     # пример запроса
-    #   http://10.20.30.40:5000/api/routetask?VGN=101010&boardID=202020
+    #   http://10.20.30.40:5050/api/routetask?VGN=101010&boardID=202020
     print_request(request)
+
+    current_time = strftime("%H:%M:%S", gmtime()) # например '12:46:10'
+    _app.logger.debug("Current time: %s", current_time)
 
     response    = None
     resp_data   = ""
@@ -192,7 +113,7 @@ def get_routetask():
     if "boardID" in args:
         board_id = args.get("boardID")
     _app.logger.debug("RECV /api/routetask   [VGN='%s'   boardID='%s']", vgn, board_id)
-    found, task = task_vehicle_in_roster(vgn, board_id, True)
+    found, task = task_vehicle_in_roster(vgn, board_id, current_time)
     if found:
         _app.logger.debug("     requested vehicle (%s, %s) was found in roster", vgn, board_id)
         if not task:
@@ -220,8 +141,11 @@ def get_routetask():
 @_app.route("/api/cancel", methods = ['GET'])
 def get_cancel():
     # пример запроса
-    #   http://10.20.30.40:5000/api/cancel?VGN=101010&boardID=202020&type=error
+    #   http://10.20.30.40:5050/api/cancel?VGN=101010&boardID=202020&type=error
     print_request(request)
+
+    current_time = strftime("%H:%M:%S", gmtime()) # например '12:46:10'
+    _app.logger.debug("Current time: %s", current_time)
 
     response    = None
     resp_data   = ""
@@ -238,7 +162,7 @@ def get_cancel():
     if "type" in args:
         type = args.get("type")
     _app.logger.debug("RECV /api/cancel   [VGN='%s'   boardID='%s'   type='%s']", vgn, board_id, type)
-    found, _ = task_vehicle_in_roster(vgn, board_id, False)
+    found, _ = task_vehicle_in_roster(vgn, board_id, current_time)
     if found:
         _app.logger.debug("     requested vehicle (%s, %s) was found in roster", vgn, board_id)
     else:
@@ -252,8 +176,11 @@ def get_cancel():
 @_app.route("/api/routeselected", methods = ['GET'])
 def get_routeselected():
     # пример запроса
-    #   http://10.20.30.40:5000/api/routeselected?VGN=101010&boardID=202020&flag=auto&routeID=123&direction=1
+    #   http://10.20.30.40:5050/api/routeselected?VGN=101010&boardID=202020&flag=auto&routeID=123&direction=1
     print_request(request)
+
+    current_time = strftime("%H:%M:%S", gmtime()) # например '12:46:10'
+    _app.logger.debug("Current time: %s", current_time)
 
     response    = None
     resp_data   = ""
@@ -276,7 +203,7 @@ def get_routeselected():
     if "direction" in args:
         direction = args.get("direction")
     _app.logger.debug("RECV /api/routeselected   [VGN='%s'   boardID='%s'   flag='%s'   routeID='%s'   direction='%s']", vgn, board_id, flag, route_id, direction)
-    found, _ = task_vehicle_in_roster(vgn, board_id, False)
+    found, _ = task_vehicle_in_roster(vgn, board_id, current_time)
     if found:
         _app.logger.debug("     requested vehicle (%s, %s) was found in roster", vgn, board_id)
     else:
@@ -291,13 +218,13 @@ def get_routeselected():
 #
 
 def main():
-    if read_config() == ConfReader.OK_CONFIG:
-        print_config()
-        _app.run(host=_server_address, port=_server_port)
+    _app.run(host=_server_address, port=_server_port)
 
 
 if __name__ == '__main__':
     main()
+    _cursor.close()
+    _connection.close()
 
 # примеры запросов для теста
 
