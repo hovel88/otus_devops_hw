@@ -1,0 +1,53 @@
+volumes:
+  route_tasker_volume:
+
+networks:
+  route_tasker_network:
+    driver: bridge
+
+services:
+  routetasker_db:
+    image: lachugin88/route-tasker-db:v2
+    build:
+      context: .
+      dockerfile: Dockerfile.db
+    container_name: "routetasker_db"
+    hostname: "routetasker_db"
+    # restart: on-failure
+    environment:
+      - POSTGRES_PASSWORD=${ENV_POSTGRES_PASSWORD}
+      - DB_TABLE=${ENV_DB_TABLE}
+    networks:
+      - route_tasker_network
+    ports:
+      - 5432:5432
+    volumes:
+      - route_tasker_volume:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD", "pg_isready" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  routetasker_srv:
+    image: lachugin88/route-tasker:v2
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    container_name: "routetasker_srv"
+    hostname: "routetasker_srv"
+    # restart: on-failure
+    # flask requires SIGINT to stop gracefully
+    # (default stop signal from Compose is SIGTERM)
+    stop_signal: SIGINT
+    depends_on:
+      routetasker_db:
+        condition: service_healthy
+    environment:
+      - POSTGRES_PASSWORD=${ENV_POSTGRES_PASSWORD}
+      - DB_TABLE=${ENV_DB_TABLE}
+      - DB_HOST=routetasker_db
+    networks:
+      - route_tasker_network
+    ports:
+      - 5050:5050

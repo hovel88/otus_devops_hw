@@ -1,5 +1,124 @@
 # lachugin_project
 
+## ДЗ 7: Docker-Compose
+
+Файлы Docker-compose расположены в каталоге `src/`:
+
+- **compose.yml** - скрипт для запуска контейнеров из готовых образов, стянутых с Docker Hub, или сборки, используя Docker-файлы
+- **.env** - хранятся переменные окружения для **compose.yml**
+
+Убедиться, что на хосте нет ни пользовательской сети, ни тома для БД, ни образов, ни контейнеров
+
+```bash
+docker network ls
+NETWORK ID     NAME       DRIVER    SCOPE
+a6593ca57c4b   bridge     bridge    local
+2093b6996f28   host       host      local
+a1ed27b2a6aa   localnet   bridge    local
+b301e406763f   none       null      local
+
+docker volume ls
+DRIVER    VOLUME NAME
+
+docker image ls
+REPOSITORY                                 TAG           IMAGE ID       CREATED         SIZE
+python                                     3.10-alpine   6a15a8abd578   5 days ago      50MB
+postgres                                   16-alpine     8c93ef988991   4 weeks ago     245MB
+
+docker ps
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+```
+
+Для запуска сборки и развертывания контейнеров из каталога, нужно сначала развернуть хост с docker.  
+Для примера, будем считать, что у хоста IP адрес 84.201.147.87.
+
+Затем копируем на хост файлы **.env** и **compose.yml**
+
+```bash
+scp .env user@84.201.147.87:~/
+.env                            100%   52     2.2KB/s   00:00
+
+scp compose.yml user@84.201.147.87:~/
+compose.yml                     100% 1275    44.9KB/s   00:00
+```
+
+После этого выполнить команду
+
+```bash
+docker compose up -d
+[+] Running 23/23
+ ✔ routetasker_srv Pulled                                              19.9s 
+   ✔ 43c4264eed91 Pull complete                                         0.7s 
+   ✔ 22af4b207a4e Pull complete                                         0.9s 
+   ✔ 62f1bb042246 Pull complete                                         1.5s 
+   ✔ 1d27aeaa808a Pull complete                                         1.5s 
+   ✔ 74e9275ed34b Pull complete                                         1.9s 
+   ✔ ffa935a347a3 Pull complete                                         1.9s 
+   ✔ cc04e6cbd32d Pull complete                                        14.2s 
+   ✔ 2e3214ed9002 Pull complete                                        14.4s 
+   ✔ bdb050e9013c Pull complete                                        17.9s 
+   ✔ 90a6ddbf3346 Pull complete                                        18.0s 
+ ✔ routetasker_db Pulled                                               20.1s 
+   ✔ 20079513fd70 Pull complete                                         2.9s 
+   ✔ 31d68496fc4b Pull complete                                         3.2s 
+   ✔ b2a477ebc38e Pull complete                                         3.4s 
+   ✔ f7edf311d9fc Pull complete                                         3.8s 
+   ✔ ca62116b55c1 Pull complete                                        14.2s 
+   ✔ fe10a127d942 Pull complete                                        14.5s 
+   ✔ d0e4b8430678 Pull complete                                        17.8s 
+   ✔ 44f245f4a44f Pull complete                                        18.0s 
+   ✔ bd90f43efd19 Pull complete                                        18.1s 
+   ✔ 4740ce06cada Pull complete                                        18.2s 
+   ✔ 42100fbf1275 Pull complete                                        18.3s 
+[+] Running 4/4
+ ✔ Network user_route_tasker_network  Created                          0.1s 
+ ✔ Volume "user_route_tasker_volume"  Created                          0.0s 
+ ✔ Container routetasker_db           Healthy                          11.5s 
+ ✔ Container routetasker_srv          Started                          11.4s
+```
+
+Проверяем, что сервис запущен, отвечает на запросы
+
+```bash
+curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+HTTP/1.1 200 OK
+Server: Werkzeug/3.0.4 Python/3.10.15
+Date: Thu, 12 Sep 2024 10:35:03 GMT
+Content-Type: application/json
+Content-Length: 123
+Connection: close
+
+{"order_number":11,"route_dir":0,"route_id":"1","table_number":103,"trip_id":"00","trip_number":12,"trip_short_name":"00"}
+```
+
+Убеждаемся, что создана сеть, создан том для БД, стянуты образы с Docker Hub, контейнеры запущены
+
+```bash
+docker network ls
+NETWORK ID     NAME                       DRIVER    SCOPE
+a6593ca57c4b   bridge                     bridge    local
+2093b6996f28   host                       host      local
+a1ed27b2a6aa   localnet                   bridge    local
+b301e406763f   none                       null      local
+511f5d970100   src_route_tasker_network   bridge    local
+
+docker volume ls
+DRIVER    VOLUME NAME
+local     src_route_tasker_volume
+
+docker image ls
+REPOSITORY                                 TAG           IMAGE ID       CREATED         SIZE
+lachugin88/route-tasker                    v2            1fc57c0ed54e   22 hours ago    291MB
+lachugin88/route-tasker-db                 v2            18a883404f7d   28 hours ago    245MB
+python                                     3.10-alpine   6a15a8abd578   5 days ago      50MB
+postgres                                   16-alpine     8c93ef988991   4 weeks ago     245MB
+
+docker ps
+CONTAINER ID   IMAGE                           COMMAND                  CREATED          STATUS                    PORTS                                       NAMES
+58489a0d98e7   lachugin88/route-tasker:v2      "python3 route_taske…"   19 seconds ago   Up 7 seconds              0.0.0.0:5050->5050/tcp, :::5050->5050/tcp   routetasker_srv
+df7ecfaa5687   lachugin88/route-tasker-db:v2   "docker-entrypoint.s…"   20 seconds ago   Up 18 seconds (healthy)   0.0.0.0:5432->5432/tcp, :::5432->5432/tcp   routetasker_db
+```
+
 ## ДЗ 6: Docker && Volumes
 
 **Примечание**: для сборки образа **route-tasker-db:v2** используется файл `src/db/init-db.sh`, который кладется в `/docker-entrypoint-initdb.d/init-db.sh` в образе. его задача - произвести первоначальную инициализацию, если база была пуста: т.е. создать таблицу и заполнить ее тестовыми значениями.  
