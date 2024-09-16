@@ -54,14 +54,14 @@ build-job:
     - echo "build 'route-tasker-db' and push into '$CI_REGISTRY/route-tasker-db:$IMAGE_TAG' ..."
     - >-
       /kaniko/executor
-      --context "${CI_PROJECT_DIR}"
+      --context "${CI_PROJECT_DIR}/src"
       --dockerfile "${CI_PROJECT_DIR}/src/Dockerfile.db"
       --destination "${CI_REGISTRY}/route-tasker-db:${IMAGE_TAG}"
       --cleanup
     - echo "build 'route-tasker' and push into '$CI_REGISTRY/route-tasker:$IMAGE_TAG ..."
     - >-
       /kaniko/executor
-      --context "${CI_PROJECT_DIR}"
+      --context "${CI_PROJECT_DIR}/src"
       --dockerfile "${CI_PROJECT_DIR}/src/Dockerfile.server"
       --destination "${CI_REGISTRY}/route-tasker:${IMAGE_TAG}"
       --cleanup
