@@ -9,7 +9,6 @@ cache:
 variables:
   LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/lint.result
   UNIT_TEST_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/unit_test.result
-  IMAGE_TAG: $(date -u +"%Y%m%dT%H%M%S")
 
 # --------------------------- verify --------------------------------
 
@@ -40,7 +39,7 @@ verify-job:
 
 # --------------------------- build ---------------------------------
 
-build:
+build-job:
   stage: build
   allow_failure: true
   image:
@@ -51,6 +50,7 @@ build:
   script:
     - mkdir -p /kaniko/.docker
     - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "json_key:${CI_REGISTRY_KEY}" | base64 | tr -d '\n' )\"}}}" > /kaniko/.docker/config.json
+    - export IMAGE_TAG=$(date -u +"%Y%m%dT%H%M%S")
     - echo "build 'route-tasker-db' and push into '$CI_REGISTRY/route-tasker-db:$IMAGE_TAG' ..."
     - >-
       /kaniko/executor
