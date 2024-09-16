@@ -1,4 +1,4 @@
-stages:          # List of stages for jobs, and their order of execution
+stages:
   - verify
   - build
   - deploy
@@ -99,7 +99,7 @@ deploy-job:
     - chmod 644 ~/.ssh/known_hosts
   script:
     - export ROUTE_TASKER_DB_IMAGE_NAME=$(cat ${ROUTE_TASKER_DB_IMAGE_NAME_FILE})
-    - export ROUTE_TASKER_IMAGE_NAME=$(cat ${ROUTE_TASKER_DB_IMAGE_NAME_FILE})
+    - export ROUTE_TASKER_IMAGE_NAME=$(cat ${ROUTE_TASKER_IMAGE_NAME_FILE})
     - echo "ROUTE_TASKER_DB_IMAGE_NAME='$ROUTE_TASKER_DB_IMAGE_NAME'"
     - echo "ROUTE_TASKER_IMAGE_NAME='$ROUTE_TASKER_IMAGE_NAME'"
     - echo "create environment file and copy to 'user@${VM_ADDRESS}:~/.env' ..."
