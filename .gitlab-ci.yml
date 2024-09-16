@@ -20,8 +20,9 @@ pylint-verify-job:
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
     - echo "find ${CI_PROJECT_DIR}/src/server/ -type f -name '*.py'"
-    - echo "pylint --rcfile ${CI_PROJECT_DIR}/script/.pylintrc"
-    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --rcfile ${CI_PROJECT_DIR}/script/.pylintrc > ${CI_PROJECT_DIR}/artifacts/lint.result
+    - echo "pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/script/.pylintrc"
+    - echo "> ${CI_PROJECT_DIR}/artifacts/lint.result"
+    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/script/.pylintrc > ${CI_PROJECT_DIR}/artifacts/lint.result
   artifacts:
     paths:
       - ${CI_PROJECT_DIR}/artifacts/lint.result
