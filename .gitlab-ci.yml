@@ -15,11 +15,12 @@ pylint-verify-job:
     - docker
   before_script:
     - pip install pylint --cache-dir deps_cache
+    - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
-    - find ./src/server/ -type f -name "*.py" | xargs pylint --rcfile ./script/.pylintrc > ./artifacts/lint.result
+    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --rcfile ${CI_PROJECT_DIR}/script/.pylintrc > ${CI_PROJECT_DIR}/artifacts/lint.result
   artifacts:
     paths:
-      - ./artifacts/lint.result
+      - ${CI_PROJECT_DIR}/artifacts/lint.result
   only:
     - main
     - merge_requests
@@ -32,11 +33,12 @@ pytest-verify-job:
     - docker
   before_script:
     - pip install pytest --cache-dir deps_cache
+    - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
-    - pytest ./src/server/ > ./artifacts/unit_test.result
+    - pytest ${CI_PROJECT_DIR}/src/server/ > ${CI_PROJECT_DIR}/artifacts/unit_test.result
   artifacts:
     paths:
-      - ./artifacts/unit_test.result
+      - ${CI_PROJECT_DIR}/artifacts/unit_test.result
   only:
     - main
     - merge_requests
