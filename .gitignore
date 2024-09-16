@@ -1,6 +1,10 @@
 # IDE
 .vscode/
 
+artifacts/
+.pytest_cache/
+__pycache__/
+
 /src/db/volume_data/*
 */cmd_result
 *.pub
