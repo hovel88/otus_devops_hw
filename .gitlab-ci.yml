@@ -16,12 +16,8 @@ pylint-verify-job:
   before_script:
     - pip install pylint --cache-dir deps_cache
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
-    - echo "mkdir -p ${CI_PROJECT_DIR}/artifacts"
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
-    - echo "find ${CI_PROJECT_DIR}/src/server/ -type f -name '*.py'"
-    - echo "pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/script/.pylintrc"
-    - echo "> ${CI_PROJECT_DIR}/artifacts/lint.result"
     - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/script/.pylintrc > ${CI_PROJECT_DIR}/artifacts/lint.result
   artifacts:
     paths:
@@ -39,12 +35,12 @@ pytest-verify-job:
   before_script:
     - pip install pytest --cache-dir deps_cache
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
-    - mkdir -p ./artifacts
+    - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
-    - pytest ./src/server/ > ./artifacts/unit_test.result
+    - pytest ${CI_PROJECT_DIR}/src/server/ > ${CI_PROJECT_DIR}/artifacts/unit_test.result
   artifacts:
     paths:
-      - ./artifacts/unit_test.result
+      - ${CI_PROJECT_DIR}/artifacts/unit_test.result
   only:
     - main
     - merge_requests
