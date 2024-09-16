@@ -1,5 +1,54 @@
 # lachugin_project
 
+## ДЗ 9: GitLab CD
+
+В Yandex Cloud создан сервис **Container Registry**: cr.yandex/crpdugj0tquhf6pqn9d6.  
+Создана переменная в CI/CD с именем **CI_REGISTRY**
+
+
+Также создан сервисный аккаунт: **lachugin-otus-registry-acc** (с роляим ***container-registry.images.pusher*** и 
+***container-registry.images.puller***). Для сервисного аккаунта сгенерирован авторизованный ключ.  
+Создана переменная в CI/CD с именем **CI_REGISTRY_KEY**
+
+```
+yc iam key create \
+  --folder-id b1g3ilj0grh6j4fqspk2 \
+  --service-account-name lachugin-otus-registry-acc \
+  --output key.json
+```
+
+В CI/CI в GitLab также создана переменная **SSH_PRIVATE_KEY**, содержащая приватный ключ для доятупа к виртуальной машине.
+
+Для примера, развернула виртуальная машина на базе Ubuntu с Docker по адресу 84.252.128.230. Этот адрес также помещен в переменную **VM_ADDRESS**.
+
+Модифицирован файл **.gitlab-ci.yml**.  
+Теперь он состоит из трех стадий:
+- verify (задача verify-job)
+- build (задача build-job)
+- deploy (задача deploy-job)
+
+Задача **verify-job** проводит линтинг (pylint) и тестирование (pytest) кода сервера.  
+Результаты отработки каждой команды сохраняются в архиве артефактов поз именами:
+- **lint.result**
+- **unit_test.result**
+
+Задача **build-job** производит сборку двух контейнеров (БД и REST-API севрер на Flask), используя для этого файлы:
+- ***/src/Dockerfile.db***
+- ***/src/Dockerfile.server***.
+
+После успешной сборки образов, они пушатся в **Container Registry**. В качестве тегов указывается таймстамп:
+- **cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20240916T210223**
+- **cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker:20240916T210223**
+
+Имена образов с теками, запушенные в **Container Registry** передаются на следующую стадию в хранилище артефактов под именами:
+- **route_tasker_db.image_name**
+- **route_tasker.image_name**
+
+Задача **deploy-job** производит подключение по SSH к удаленной ВМ, генерирует на ней файл **.env**, а также копирует на ВМ файл ***/src/compose.yml*** и запускает его.
+
+После запуска, ВМ подключается к **Container Registry**, скачивает требуемые файлы образов и разворачивает инфраструктуру.
+
+
 ## ДЗ 7: Docker-Compose
 
 Файлы Docker-compose расположены в каталоге `src/`:
