@@ -22,12 +22,14 @@ verify-job:
   before_script:
     - pip install pylint flask psycopg2-binary --cache-dir deps_cache
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
+    - echo "LINT_RESULT_FILE='$LINT_RESULT_FILE'"
+    - echo "UNIT_TEST_RESULT_FILE='$UNIT_TEST_RESULT_FILE'"
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
     - echo "check by linter..."
     - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/script/.pylintrc > ${LINT_RESULT_FILE}
     - echo "check by unit tests..."
-    - pytest ${CI_PROJECT_DIR}/src/server/ > /${UNIT_TEST_RESULT_FILE}
+    - pytest ${CI_PROJECT_DIR}/src/server/ > ${UNIT_TEST_RESULT_FILE}
   artifacts:
     paths:
       - ${LINT_RESULT_FILE}
