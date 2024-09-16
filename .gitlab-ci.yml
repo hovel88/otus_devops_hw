@@ -107,6 +107,9 @@ deploy-job:
     - scp ${CI_PROJECT_DIR}/env_file user@${VM_ADDRESS}:~/.env
     - echo "copy 'compose.yml' to 'user@${VM_ADDRESS}:~/compose.yml' ..."
     - scp ${CI_PROJECT_DIR}/src/compose.yml user@${VM_ADDRESS}:~/compose.yml
+    - echo "create docker config file and copy to 'user@${VM_ADDRESS}:~/.docker/config.json' ..."
+    - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "json_key:${CI_REGISTRY_KEY}" | base64 | tr -d '\n' )\"}}}" > ${CI_PROJECT_DIR}/docker_config
+    - scp ${CI_PROJECT_DIR}/docker_config user@${VM_ADDRESS}:~/.docker/config.json
     - echo "running 'docker compose' ..."
     - ssh -o StrictHostKeyChecking=no user@${VM_ADDRESS} 'docker compose up -d'
   only:
