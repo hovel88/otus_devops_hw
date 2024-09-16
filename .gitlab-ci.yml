@@ -1,6 +1,7 @@
 stages:          # List of stages for jobs, and their order of execution
   - verify
   - build
+  - deploy
 
 cache:
   paths:
@@ -9,6 +10,8 @@ cache:
 variables:
   LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/lint.result
   UNIT_TEST_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/unit_test.result
+  ROUTE_TASKER_DB_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker_db.image_name
+  ROUTE_TASKER_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.image_name
 
 # --------------------------- verify --------------------------------
 
@@ -33,6 +36,7 @@ verify-job:
     paths:
       - ${LINT_RESULT_FILE}
       - ${UNIT_TEST_RESULT_FILE}
+    expire_in: 1 week
   only:
     - main
     - merge_requests
@@ -48,9 +52,9 @@ build-job:
   tags:
     - docker
   script:
+    - export IMAGE_TAG=$(date -u +"%Y%m%dT%H%M%S")
     - mkdir -p /kaniko/.docker
     - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "json_key:${CI_REGISTRY_KEY}" | base64 | tr -d '\n' )\"}}}" > /kaniko/.docker/config.json
-    - export IMAGE_TAG=$(date -u +"%Y%m%dT%H%M%S")
     - echo "build 'route-tasker-db' and push into '$CI_REGISTRY/route-tasker-db:$IMAGE_TAG' ..."
     - >-
       /kaniko/executor
@@ -58,10 +62,54 @@ build-job:
       --dockerfile "${CI_PROJECT_DIR}/src/Dockerfile.db"
       --destination "${CI_REGISTRY}/route-tasker-db:${IMAGE_TAG}"
       --cleanup
-    - echo "build 'route-tasker' and push into '$CI_REGISTRY/route-tasker:$IMAGE_TAG ..."
+    - echo "${CI_REGISTRY}/route-tasker-db:${IMAGE_TAG}" > ${ROUTE_TASKER_DB_IMAGE_NAME_FILE}
+    - echo "build 'route-tasker' and push into '$CI_REGISTRY/route-tasker:$IMAGE_TAG' ..."
     - >-
       /kaniko/executor
       --context "${CI_PROJECT_DIR}/src"
       --dockerfile "${CI_PROJECT_DIR}/src/Dockerfile.server"
       --destination "${CI_REGISTRY}/route-tasker:${IMAGE_TAG}"
       --cleanup
+    - echo "${CI_REGISTRY}/route-tasker:${IMAGE_TAG}" > ${ROUTE_TASKER_IMAGE_NAME_FILE}
+  artifacts:
+    paths:
+      - ${ROUTE_TASKER_DB_IMAGE_NAME_FILE}
+      - ${ROUTE_TASKER_IMAGE_NAME_FILE}
+    expire_in: 1 week
+  only:
+    - main
+    - merge_requests
+
+# --------------------------- deploy --------------------------------
+
+deploy-job:
+  stage: deploy
+  allow_failure: true
+  image: python:3.10-slim
+  tags:
+    - docker
+  before_script:
+    - which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add - > /dev/null
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - echo -e "Host *\n\tStrictHostKeyChecking no\n\n" > ~/.ssh/config
+    - ssh-keyscan $CI_SERVER_HOST >> ~/.ssh/known_hosts
+    - chmod 644 ~/.ssh/known_hosts
+  script:
+    - export ROUTE_TASKER_DB_IMAGE_NAME=$(cat ${ROUTE_TASKER_DB_IMAGE_NAME_FILE})
+    - export ROUTE_TASKER_IMAGE_NAME=$(cat ${ROUTE_TASKER_DB_IMAGE_NAME_FILE})
+    - echo "ROUTE_TASKER_DB_IMAGE_NAME='$ROUTE_TASKER_DB_IMAGE_NAME'"
+    - echo "ROUTE_TASKER_IMAGE_NAME='$ROUTE_TASKER_IMAGE_NAME'"
+    - echo "create environment file and copy to 'user@${VM_ADDRESS}:~/.env' ..."
+    - echo -e "ENV_POSTGRES_PASSWORD=ololo\nENV_DB_TABLE=route_tasks\nENV_ROUTETASKER_DB_IMAGE=${ROUTE_TASKER_DB_IMAGE_NAME}\nENV_ROUTETASKER_IMAGE=${ROUTE_TASKER_IMAGE_NAME}\n" > ${CI_PROJECT_DIR}/env_file
+    - scp ${CI_PROJECT_DIR}/env_file user@${VM_ADDRESS}:~/.env
+    - echo "copy 'compose.yml' to 'user@${VM_ADDRESS}:~/compose.yml' ..."
+    - scp ${CI_PROJECT_DIR}/src/compose.yml user@${VM_ADDRESS}:~/compose.yml
+    - echo "running 'docker compose' ..."
+    - ssh -o StrictHostKeyChecking=no user@${VM_ADDRESS} 'docker compose up -d'
+  only:
+    - main
+    - merge_requests
+  when: manual

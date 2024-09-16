@@ -7,7 +7,7 @@ networks:
 
 services:
   routetasker_db:
-    image: lachugin88/route-tasker-db:v2
+    image: ${ENV_ROUTETASKER_DB_IMAGE}
     build:
       context: .
       dockerfile: Dockerfile.db
@@ -30,7 +30,7 @@ services:
       retries: 5
 
   routetasker_srv:
-    image: lachugin88/route-tasker:v2
+    image: ${ENV_ROUTETASKER_IMAGE}
     build:
       context: .
       dockerfile: Dockerfile.server
