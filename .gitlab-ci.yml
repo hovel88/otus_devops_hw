@@ -1,46 +1,63 @@
 stages:          # List of stages for jobs, and their order of execution
   - verify
+  - build
 
 cache:
   paths:
     - deps_cache
 
+variables:
+  LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/lint.result
+  UNIT_TEST_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/unit_test.result
+  IMAGE_TAG: $(date -u +"%Y%m%dT%H%M%S")
+
 # --------------------------- verify --------------------------------
 
-pylint-verify-job:
+verify-job:
   stage: verify
   allow_failure: true
   image: python:3.10-slim
   tags:
     - docker
   before_script:
-    - pip install pylint flask --cache-dir deps_cache
+    - pip install pylint flask psycopg2-binary --cache-dir deps_cache
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
-    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/script/.pylintrc > ${CI_PROJECT_DIR}/artifacts/lint.result
+    - echo "check by linter..."
+    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/script/.pylintrc > ${LINT_RESULT_FILE}
+    - echo "check by unit tests..."
+    - pytest ${CI_PROJECT_DIR}/src/server/ > /${UNIT_TEST_RESULT_FILE}
   artifacts:
     paths:
-      - ${CI_PROJECT_DIR}/artifacts/lint.result
+      - ${LINT_RESULT_FILE}
+      - ${UNIT_TEST_RESULT_FILE}
   only:
     - main
     - merge_requests
 
-pytest-verify-job:
-  stage: verify
+# --------------------------- build ---------------------------------
+
+build:
+  stage: build
   allow_failure: true
-  image: python:3.10-slim
-  tags:
-    - docker
-  before_script:
-    - pip install pytest flask psycopg2-binary --cache-dir deps_cache
-    - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
-    - mkdir -p ${CI_PROJECT_DIR}/artifacts
+  image:
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
   script:
-    - pytest ${CI_PROJECT_DIR}/src/server/ > ${CI_PROJECT_DIR}/artifacts/unit_test.result
-  artifacts:
-    paths:
-      - ${CI_PROJECT_DIR}/artifacts/unit_test.result
-  only:
-    - main
-    - merge_requests
+    - mkdir -p /kaniko/.docker
+    - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "json_key:${CI_REGISTRY_KEY}" | base64 | tr -d '\n' )\"}}}" > /kaniko/.docker/config.json
+    - echo "build 'route-tasker-db' and push into '$CI_REGISTRY/route-tasker-db:$IMAGE_TAG' ..."
+    - >-
+      /kaniko/executor
+      --context "${CI_PROJECT_DIR}"
+      --dockerfile "${CI_PROJECT_DIR}/src/Dockerfile.db"
+      --destination "${CI_REGISTRY}/route-tasker-db:${IMAGE_TAG}"
+      --cleanup
+    - echo "build 'route-tasker' and push into '$CI_REGISTRY/route-tasker:$IMAGE_TAG ..."
+    - >-
+      /kaniko/executor
+      --context "${CI_PROJECT_DIR}"
+      --dockerfile "${CI_PROJECT_DIR}/src/Dockerfile.server"
+      --destination "${CI_REGISTRY}/route-tasker:${IMAGE_TAG}"
+      --cleanup
