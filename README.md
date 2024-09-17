@@ -1,5 +1,20 @@
 # lachugin_project
 
+## ДЗ 10: Git && ChatOps
+
+В Telegram был создан бот, посредством @BotFather (токен сохранен).  
+Была создана чат-группа в Telegram с именем @LachuginGitLabChannel. И посредством @myidbot получен ID группы (id созранен).
+
+В инфраструткре Yandex Cloud была создана публичная функция (Serverless-решение) под именем **otus-gitlab-webhook**. Представляет собой обработчик события от GitLab Webhooks на языке Python 3.12.  
+В репозиторий добавлен файл с Python-кодом **script/yc_functions__gitlab_webhook.py**, который использован в Yandex Cloud функции (токен Telegram бота и группы изменены).
+
+В самом GitLab настреоны Webhooks на Push события.
+
+По итогу, при пуше в репозиторий в Telegram-чате будут появляться сообщения формата:
+```
+Репозиторий: lachugin_project. 'Administrator' запушил коммит 'update gitlab-ci'
+```
+
 ## ДЗ 9: GitLab CD
 
 В Yandex Cloud создан сервис **Container Registry**: cr.yandex/crpdugj0tquhf6pqn9d6.  
