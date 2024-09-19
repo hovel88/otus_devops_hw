@@ -5,6 +5,14 @@ artifacts/
 .pytest_cache/
 __pycache__/
 
+**/.terraform/*
+**/.terraform
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+.terraform.lock.hcl
+
 /src/db/volume_data/*
 */cmd_result
 *.pub
