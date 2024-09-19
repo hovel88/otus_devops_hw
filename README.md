@@ -6,7 +6,7 @@
 Была создана чат-группа в Telegram с именем @LachuginGitLabChannel. И посредством @myidbot получен ID группы (id созранен).
 
 В инфраструткре Yandex Cloud была создана публичная функция (Serverless-решение) под именем **otus-gitlab-webhook**. Представляет собой обработчик события от GitLab Webhooks на языке Python 3.12.  
-В репозиторий добавлен файл с Python-кодом **script/yc_functions__gitlab_webhook.py**, который использован в Yandex Cloud функции (токен Telegram бота и группы изменены).
+В репозиторий добавлен файл с Python-кодом **gitlab/yc_functions__gitlab_webhook.py**, который использован в Yandex Cloud функции (токен Telegram бота и группы изменены).
 
 В самом GitLab настреоны Webhooks на Push события.
 
@@ -15,11 +15,12 @@
 Репозиторий: lachugin_project. 'Administrator' запушил коммит 'update gitlab-ci'
 ```
 
+
+
 ## ДЗ 9: GitLab CD
 
 В Yandex Cloud создан сервис **Container Registry**: cr.yandex/crpdugj0tquhf6pqn9d6.  
 Создана переменная в CI/CD с именем **CI_REGISTRY**
-
 
 Также создан сервисный аккаунт: **lachugin-otus-registry-acc** (с роляим ***container-registry.images.pusher*** и 
 ***container-registry.images.puller***). Для сервисного аккаунта сгенерирован авторизованный ключ.  
@@ -32,7 +33,7 @@ yc iam key create \
   --output key.json
 ```
 
-В CI/CI в GitLab также создана переменная **SSH_PRIVATE_KEY**, содержащая приватный ключ для доятупа к виртуальной машине.
+В CI/CI в GitLab также создана переменная **SSH_PRIVATE_KEY**, содержащая приватный ключ для доступа к виртуальной машине.
 
 Для примера, развернула виртуальная машина на базе Ubuntu с Docker по адресу 84.252.128.230. Этот адрес также помещен в переменную **VM_ADDRESS**.
 
@@ -62,6 +63,22 @@ yc iam key create \
 Задача **deploy-job** производит подключение по SSH к удаленной ВМ, генерирует на ней файл **.env**, а также копирует на ВМ файл ***/src/compose.yml*** и запускает его.
 
 После запуска, ВМ подключается к **Container Registry**, скачивает требуемые файлы образов и разворачивает инфраструктуру.
+
+
+
+## ДЗ 8: GitLab CI
+
+В инфраструктуре Yandex Cloud развернуты 2 виртуальные машины:
+
+- хост с GitLab (инструкции по инсталляции в **gitlab/install_gitlab_host.howto**)
+- раннер GitLab (инструкции по инсталляции в **gitlab/install_gitlab_runner.howto**)
+
+Для примера, IP хоста: 51.250.76.41.
+В хост GitLab загружены исходники текущего проекта.  
+Привязал раннер к GitLab серверу, следуя инструкциям в самом GitLab.
+
+Использовал дефолтный .gitlab-ci.yml - чтобы убедился, что пайплайн запускается и отрабатывает на раннере.
+
 
 
 ## ДЗ 7: Docker-Compose
@@ -183,6 +200,8 @@ CONTAINER ID   IMAGE                           COMMAND                  CREATED 
 df7ecfaa5687   lachugin88/route-tasker-db:v2   "docker-entrypoint.s…"   20 seconds ago   Up 18 seconds (healthy)   0.0.0.0:5432->5432/tcp, :::5432->5432/tcp   routetasker_db
 ```
 
+
+
 ## ДЗ 6: Docker && Volumes
 
 **Примечание**: для сборки образа **route-tasker-db:v2** используется файл `src/db/init-db.sh`, который кладется в `/docker-entrypoint-initdb.d/init-db.sh` в образе. его задача - произвести первоначальную инициализацию, если база была пуста: т.е. создать таблицу и заполнить ее тестовыми значениями.  
@@ -267,11 +286,15 @@ Connection: close
 {"order_number":11,"route_dir":1,"route_id":"1","table_number":104,"trip_id":"00","trip_number":12,"trip_short_name":"00"}
 ```
 
+
+
 ## ДЗ 5: Docker && Docker Registry
 
-Создан репозиторий (**lachugin88/route-tasker**) на Docker Hub. Туда запушен образ службы под версией 1 (**v1**).
-Поднята виртуальная машина, на ней установлен docker.
-Ключ доступа - такой же как и для бастионного хоста.
+Создан репозиторий (**lachugin88/route-tasker**) на Docker Hub. Туда запушен образ службы под версией 1 (**v1**).  
+Поднята виртуальная машина, на ней установлен docker.  
+Ключ доступа - такой же как и для бастионного хоста.  
+
+Настройка Docker на чистой виртуальной машине производится согласно инструкциям, описанным в файле **src/install_docker.howto**
 
 Проверка доступности образов:
 
@@ -308,7 +331,7 @@ Status: Downloaded newer image for lachugin88/route-tasker:v1
 docker.io/lachugin88/route-tasker:v1
 ```
 
-- убедиться, что тепрь на ВМ есть образ службы
+- убедиться, что теперь на ВМ есть образ службы
 
 ```bash
 $ docker image ls
@@ -344,6 +367,7 @@ Connection: close
 
 {"order_number":11,"route_dir":0,"route_id":"1","table_number":102,"trip_id":"1","trip_number":12,"trip_short_name":"00"}
 ```
+
 
 
 ## ДЗ 4: Docker
@@ -402,7 +426,7 @@ Connection: close
 
 Чтобы развернуть сеть с бастионов через скрипт-файл с помощью команд yc cli, нужно
 
-- перейти в катало `script`
+- перейти в каталог `yc_cli`
 - запустить скрипт на исполнение, в итоге получем приблизительно такой вывод
 
 ```bash
@@ -429,6 +453,36 @@ bastion_host_id = fv4ehvcs9459dkatdb4m
 hidden_host_id  = fv47n9q8n6ciooik7aia
 ```
 
+
+
+## ДЗ 2: Yandex Cloud
+
+В инфраструктуре Yandex Cloud доступ через Bastion/SSH настроен.  
+Создано только 2 ВМ:
+
+- сам бастион хост (IP адрес - 84.201.146.204)
+- тачка, на которой запущена служба (IP адрес - 172.16.16.23)
+
+У ВМ с сервисом нет внешнего IP адреса. Есть только один внешний IP - статический для бастиона.  
+Секьюрити группы разрешают только SSH на 22 порту, поэтому проверить можно только зайдя на ВМ через бастион, и дернув curl
+
+Чтобы попасть на бастион:
+
+```bash
+$ ssh bastion@84.201.146.204
+```
+
+Чтобы попасть на тачку через бастион:
+
+```bash
+$ ssh -J bastion@84.201.146.204 user@172.16.16.23
+```
+
+Дернуть curl (REST API к запущенному серверу на самой же ВМ) и ожидать JSON в ответ:
+
+```bash
+$ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+```
 
 ---
 

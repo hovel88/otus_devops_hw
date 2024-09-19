@@ -29,7 +29,7 @@ verify-job:
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
     - echo "check by linter..."
-    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/script/.pylintrc > ${LINT_RESULT_FILE}
+    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/.pylintrc > ${LINT_RESULT_FILE}
     - echo "check by unit tests..."
     - pytest ${CI_PROJECT_DIR}/src/server/ > ${UNIT_TEST_RESULT_FILE}
   artifacts:
