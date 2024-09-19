@@ -1,5 +1,127 @@
 # lachugin_project
 
+## ДЗ 17: Terraform #1
+
+На локальной машине установлен terraform из зеркала по инструкции
+https://yandex.cloud/ru/docs/tutorials/infrastructure-management/terraform-quickstart.
+
+Был создан сервисный аккаунт **lachugin-otus-terraform-acc** с ролью **editor**.  
+Для него ыбл получен сервисный ключ `terraform-acc-key.json`.
+
+В yc-cli на локальной машине настроен сервисный профиль
+
+```bash
+yc config profile create terraform-acc
+yc config set service-account-key terraform-acc-key.json
+yc config set cloud-id <идентификатор_облака>
+yc config set folder-id <идентификатор_каталога>
+```
+
+Настроен файл `~/.terraformrc` на работу с зеркалом:
+
+```bash
+provider_installation {
+  network_mirror {
+    url = "https://terraform-mirror.yandexcloud.net/"
+    include = ["registry.terraform.io/*/*","registry.opentofu.org/*/*"]
+  }
+  direct {
+    exclude = ["registry.terraform.io/*/*","registry.opentofu.org/*/*"]
+  }
+}
+```
+
+Добавлены аутентификационные данные в переменные окружения:
+
+```bash
+export YC_TOKEN=$(yc iam create-token)
+export YC_CLOUD_ID=$(yc config get cloud-id)
+export YC_FOLDER_ID=$(yc config get folder-id)
+```
+
+В задании развернула инфраструктура в Yandex Cloud с помощью инструмента Terraform аналогичная инфраструктуре из **ДЗ 3** с бастионным хостом.
+
+Информацию можно посмотреть в каталоге `terraform/`. Проект разбит на несколько файлов:
+
+- **provider.tf** - объявляет необходимого провайдера, ID облака и каталога, зону доступности, в которой будет произведено развертывание, а также специальный аутентификационный ключ для сервисного аккаунта.
+- **locals.tf** - объявляет локальные общие переменные для проекта (ID облака и каталога - изменены).
+- **output.tf** - объявляет некоторые переменные, которые хотелось бы видеть после выполнения развертывания (это имя бастионного инстанса и его внешний IP-адрес, а также имя скрытого хоста и его внутренний IP-адрес).
+- **main.tf** - объявляет необходимые ресурсы для развертывания проекта.
+
+Для валидации и развертывания можно выполнить следующие команды
+
+```bash
+terraform init
+terraform validate
+terraform plan
+terraform apply
+```
+
+Если согласиться, начинается развертывание, вывод должен завершиться следующим образом:
+
+```bash
+Do you want to perform these actions?
+  Terraform will perform the actions described above.
+  Only 'yes' will be accepted to approve.
+
+  Enter a value: yes
+
+yandex_vpc_network.bastion_ext_net: Creating...
+yandex_vpc_network.bastion_int_net: Creating...
+yandex_vpc_address.bastion_public_ip: Creating...
+yandex_vpc_address.bastion_public_ip: Creation complete after 2s [id=e9bq2v16dv7td64v46fk]
+yandex_vpc_network.bastion_int_net: Creation complete after 3s [id=enp2i0n6dapsge54l4s2]
+yandex_vpc_subnet.bastion_int_subnet: Creating...
+yandex_vpc_security_group.bastion_int_sg: Creating...
+yandex_vpc_subnet.bastion_int_subnet: Creation complete after 1s [id=e9buu5fsbnea5fa9b84g]
+yandex_vpc_security_group.bastion_int_sg: Creation complete after 2s [id=enpb282s1r3ghruhifam]
+yandex_compute_instance.hidden: Creating...
+yandex_vpc_network.bastion_ext_net: Creation complete after 8s [id=enprv7pn6efid2o5us1a]
+yandex_vpc_subnet.bastion_ext_subnet: Creating...
+yandex_vpc_security_group.bastion_ext_sg: Creating...
+yandex_vpc_subnet.bastion_ext_subnet: Creation complete after 0s [id=e9b3osph8bh9v4i1r28d]
+yandex_vpc_security_group.bastion_ext_sg: Creation complete after 1s [id=enptomo9s3l3qklqbs2d]
+yandex_compute_instance.bastion: Creating...
+yandex_compute_instance.hidden: Still creating... [10s elapsed]
+yandex_compute_instance.bastion: Still creating... [10s elapsed]
+yandex_compute_instance.hidden: Still creating... [20s elapsed]
+yandex_compute_instance.bastion: Still creating... [20s elapsed]
+yandex_compute_instance.hidden: Still creating... [30s elapsed]
+yandex_compute_instance.bastion: Still creating... [30s elapsed]
+yandex_compute_instance.hidden: Still creating... [40s elapsed]
+yandex_compute_instance.bastion: Still creating... [40s elapsed]
+yandex_compute_instance.hidden: Still creating... [50s elapsed]
+yandex_compute_instance.hidden: Creation complete after 50s [id=fhm1t81p5e0v7u7acg7q]
+yandex_compute_instance.bastion: Still creating... [50s elapsed]
+yandex_compute_instance.bastion: Creation complete after 56s [id=fhmb1upi5c65q1thufni]
+
+Apply complete! Resources: 9 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+bastion_instance_name = "bastion-host"
+bastion_ip_address = "89.169.135.47"
+hidden_instance_name = "hidden-host"
+hidden_ip_address = "172.16.16.14"
+```
+
+Теперь, когда инфраструктура была развернута с помощью Terraform, и мы знаем IP-адреса тачек, можно зайти по SSH на бастионный хост. А также проскочить через него на скрытую виртуальную машину.  
+Для этого используются команды:
+
+```bash
+ssh bastion@89.169.135.47
+
+ssh -J bastion@89.169.135.47 user@172.16.16.14
+```
+
+По окончании, не забыть удалить инфраструктуру:
+
+```bash
+terraform destroy
+```
+
+
+
 ## ДЗ 10: Git && ChatOps
 
 В Telegram был создан бот, посредством @BotFather (токен сохранен).  

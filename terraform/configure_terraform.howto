@@ -1,0 +1,76 @@
+https://yandex.cloud/ru/docs/tutorials/infrastructure-management/terraform-quickstart
+
+
+0. Скачать дистрибутив Terraform из зеркала, распаковать архив, положить исполняемый файл куда-то, в доступных путях PATH
+https://hashicorp-releases.yandexcloud.net/terraform/
+
+1. Создайте авторизованный ключ для сервисного аккаунта и запишите его файл:
+
+```
+yc iam key create \
+  --service-account-id <идентификатор_сервисного_аккаунта> \
+  --folder-id <идентификатор_каталога_с_сервисным_аккаунтом> \
+  --output key.json
+```
+
+2. Создайте профиль CLI для выполнения операций от имени сервисного аккаунта. Укажите имя профиля:
+
+```
+yc config profile create terraform-acc
+```
+
+3. Задайте конфигурацию профиля:
+
+```
+yc config set service-account-key key.json
+yc config set cloud-id <идентификатор_облака>
+yc config set folder-id <идентификатор_каталога>
+```
+
+4. Добавьте аутентификационные данные в переменные окружения. !! Время жизни IAM-токена — не больше 12 часов!!
+
+```
+export YC_TOKEN=$(yc iam create-token)
+export YC_CLOUD_ID=$(yc config get cloud-id)
+export YC_FOLDER_ID=$(yc config get folder-id)
+```
+
+5. Настроить зеркало для провайдера, добавив следующую конфигурацию в файл terraformrc в корне домашнего каталога:
+
+```
+nano ~/.terraformrc
+
+provider_installation {
+  network_mirror {
+    url = "https://terraform-mirror.yandexcloud.net/"
+    include = ["registry.terraform.io/*/*","registry.opentofu.org/*/*"]
+  }
+  direct {
+    exclude = ["registry.terraform.io/*/*","registry.opentofu.org/*/*"]
+  }
+}
+```
+
+6. Начинать конфигурационный файлы main.tf со следующей настройки:
+
+```
+terraform {
+  required_providers {
+    yandex = {
+      source = "yandex-cloud/yandex"
+      version = "0.127.0"
+    }
+  }
+  required_version = ">= 0.13"
+}
+
+provider "yandex" {
+  zone = "<зона_доступности_по_умолчанию>"
+}
+```
+
+для GitLab CI лучше использовать образ
+image: registry.gitlab.com/gitlab-org/terraform-images/branches/v1-7-1-1.6:f855dbc07de8afabdbcedccc675174e56170a346
+
+Больше информации о настройке ресурсов тут:
+https://terraform-provider.yandexcloud.net//
