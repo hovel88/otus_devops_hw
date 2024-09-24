@@ -1,5 +1,291 @@
 # lachugin_project
 
+## ДЗ 11: Kubernetes - first step
+
+Структура сетевой инфраструктуры будет следующая:
+
+- `10.20.30.40` - мастер кластера
+- `10.20.30.101` - первый рабочий узел кластера
+- `10.20.30.102` - второй рабочий узел кластера
+- `192.168.0.0/16` - подсеть, в которой будут коммуницировать pods кластера
+- `172.16.0.0/24` - подсеть, в которой будут коммуницировать services кластера
+
+Создана сеть **kuber-network** без подсетей по умолчанию.
+
+Создана внутренняя подсеть **kuber-subnet**:
+
+- диапазон адресов `10.20.30.0/24`.
+
+Создана группа безопасности **kuber-sg** для сети **kuber-network** с правилами:
+
+| Тип | Протокол | Диапазон портов | Тип источника | Источник | Описание |
+|---|---|---|---|---|---|
+| **IN** | TCP | 30000-32767 | CIDR | 0.0.0.0/0 | входящий трафик к сервисам |
+| **IN** | TCP | 22 | CIDR | 0.0.0.0/0 | подключение по SSH |
+| **IN** | TCP | 0-65535 | Проверка состояния балансировщика |  | сетевой балансировщик нагрузки |
+| **IN** | Any | 0-65535 | Группа безопасности | Self | служебный трафик между мастером и узлами |
+| **IN** | Any | 0-65535 | CIDR | 192.168.0.0/16 | трафик между pods |
+| **IN** | Any | 0-65535 | CIDR | 172.16.0.0/24 | трафик между services |
+| **OUT** | Any | 0-65535 | CIDR | 0.0.0.0/0 | весь исходящий трафик |
+
+Создана DNS зона с именем **kuber-internal-dns**:
+
+- тип DNS `внутренний`
+- сеть `kuber-network`
+- тип записи `А`
+- запись `kuber-cluster.ru-central1.internal.`
+- IP адрес `10.20.30.40`
+
+Создана ВМ **kuber-master-0** (control-plane):
+
+- внутренний IP `10.20.30.40`
+- подсеть `kuber-subnet`
+- группа безопасности `kuber-sg`
+
+Создана ВМ **kuber-worker-1** (worker-node):
+
+- внутренний IP `10.20.30.101`
+- подсеть `kuber-subnet`
+- группа безопасности `kuber-sg`
+
+Создана ВМ **kuber-worker-2** (worker-node):
+
+- внутренний IP `10.20.30.102`
+- подсеть `kuber-int-subnet`
+- группа безопасности `kuber-sg`
+
+При настройке кластера Kubernetes потребуется установить **containerd** на все ВМ [тык](https://github.com/containerd/containerd/blob/main/docs/getting-started.md).
+
+```bash
+sudo apt update
+sudo apt install -y docker.io
+sudo groupadd docker
+sudo usermod -aG docker $USER
+```
+
+При настройке кластера Kubernetes потребуется установить **kubeadm**, **kubelet** и **kubectl** на все ВМ [тык](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/)
+
+```bash
+sudo apt-get update
+sudo apt-get install -y apt-transport-https ca-certificates curl gpg socat
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.31/deb/Release.key | sudo gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.31/deb/ /' | sudo tee /etc/apt/sources.list.d/kubernetes.list
+sudo apt-get update
+sudo apt-get install -y kubelet kubeadm kubectl
+sudo apt-mark hold kubelet kubeadm kubectl
+```
+
+После установки **kubelet** на каждой ВМ нужно его настроить для корректной работы:
+
+- создать файл
+- добавить следующую строку
+- сохранить изменения и перезапустить
+
+```bash
+sudo nano /etc/default/kubelet
+
+KUBELET_EXTRA_ARGS=--cgroup-driver=cgroupfs
+
+sudo systemctl restart kubelet
+```
+
+После установки установки **kubelet** на каждой ВМ опционально может потребоваться выполнить следующие настройки:
+
+```bash
+swapoff -a
+sudo modprobe br_netfilter
+sudo sysctl -w net.ipv4.ip_forward=1
+```
+
+***Проверить связность хостов!!!***  
+Проверить, чтобы узлы свободно обменивались данными и взаимодействовали между собой. Убедиться, что отсутствуют блокировки сетевого трафика брандмауэрами, что необходимые сетевые порты доступны (порт для API-сервера Kubernetes — обычно 6443) и что настройки сети не фильтруют или блокируют сетевые запросы между узлами. Убедиться, что DNS настроен правильно, чтобы имена хостов могли разрешаться в IP-адреса. это важно для обмена данными между узлами по именам.
+
+```bash
+user@kuber-worker-2:~$ host kuber-master-0
+kuber-master-0.ru-central1.internal has address 10.20.30.40
+```
+
+Инициализация мастер-ноды. При этом выполняются следующие ключевые этапы:
+
+- установка компонентов мастер-ноды. Команда `kubeadm init` устанавливает компоненты мастер-ноды, включая API-сервер, контроллеры, планировщик и другие компоненты, которые управляют кластером.
+- генерация конфигурации. после установки `kubeadm` генерирует конфигурационные файлы для `kubeconfig` и конфигурации компонентов. Эти файлы используются `kubectl` для взаимодействия с кластером.
+- создание токена присоединения. При успешной инициализации мастер-ноды генерируется токен присоединения. Этот токен будет использоваться для присоединения рабочих нод к мастер-ноде.
+- создание конфигурации CNI. `kubeadm` также предоставляет информацию о том, какой плагин CNI (Container Network Interface) использовать и какой драйвер сети будет работать в кластере.
+
+```bash
+sudo kubeadm init --control-plane-endpoint=kuber-cluster --pod-network-cidr=192.168.0.0/16 --service-cidr 172.16.0.0/24
+```
+
+Тут:  
+`--control-plane-endpoint` - нужно для DNS  
+`--pod-network-cidr` - определяет диапазон IP-адресов для сети контейнеров (pods)  
+`--service-cidr` - определяет диапазон IP-адресов для сети балансировщиков контейнеров (services)
+
+Донастроить мастер-ноду
+
+```bash
+mkdir -p $HOME/.kube
+sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+sudo chown $(id -u):$(id -g) $HOME/.kube/config
+```
+
+В качестве сетевого плагина применить **calico**.  
+Для этого положить на ВМ с мастер-нодой файлы `kubernetes/calico/tigera-operator.yaml` и `kubernetes/calico/custom-resources.yaml` из текущего репозитория. Выполнить команды:
+
+```bash
+kubectl create -f tigera-operator.yaml
+kubectl create -f custom-resources.yaml
+
+watch kubectl get pods -n calico-system
+NAMESPACE     NAME                READY   STATUS                  RESTARTS         AGE
+NAME                                       READY   STATUS    RESTARTS   AGE
+calico-kube-controllers-5ccc7b75ff-hqn9m   1/1     Running   0          4m14s
+calico-node-9rvb2                          1/1     Running   0          4m14s
+calico-typha-7b8df5c766-2g4x9              1/1     Running   0          4m14s
+csi-node-driver-jdkm5                      2/2     Running   0          4m14s
+```
+
+На каждой из рабочих нод выполнить присоединение к мастеру кластера. Для этого применяется команда, которая была предоставлена после успешного выполнения `kubeadm init` на мастер-ноде:
+
+```bash
+kubeadm join kuber-cluster:6443 --token jnefbx.vjcgkpvwf54p0gme --discovery-token-ca-cert-hash sha256:59faf0b04fc4903be5f5245bcaf33a6ff1ca28e35f3395131c61e7ab7c49c505
+```
+
+Тут:  
+`--token` - аутентификационный токен  
+`--discovery-token-ca-cert-hash` - хэш сертификата CA
+
+Убедиться, что рабочие ноды успешно присоединены. Для этого на рабочей ноде выполнить:
+
+```bash
+kubectl get nodes
+NAME             STATUS   ROLES           AGE   VERSION
+kuber-master-0   Ready    control-plane   38m   v1.31.1
+kuber-worker-1   Ready    <none>          76s   v1.31.1
+kuber-worker-2   Ready    <none>          43s   v1.31.1
+```
+
+Проверить версии установленных компонентов:
+
+```bash
+user@kuber-master-0:~$ kubectl get cs -A
+Warning: v1 ComponentStatus is deprecated in v1.19+
+NAME                 STATUS    MESSAGE   ERROR
+controller-manager   Healthy   ok        
+scheduler            Healthy   ok        
+etcd-0               Healthy   ok
+```
+
+Для установки **dashboard** и **ingress-nginx** потребуется установить **helm** на мастер-ноде:
+
+```bash
+curl https://baltocdn.com/helm/signing.asc | gpg --dearmor | sudo tee /usr/share/keyrings/helm.gpg > /dev/null
+sudo apt-get install apt-transport-https --yes
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/helm.gpg] https://baltocdn.com/helm/stable/debian/ all main" | sudo tee /etc/apt/sources.list.d/helm-stable-debian.list
+sudo apt-get update
+sudo apt-get install -y helm
+```
+
+Затем выполнить установку **dashboard** в кластере [тык](https://github.com/kubernetes/dashboard/tree/master):
+
+```bash
+helm repo add kubernetes-dashboard https://kubernetes.github.io/dashboard/
+helm upgrade --install kubernetes-dashboard kubernetes-dashboard/kubernetes-dashboard --create-namespace --namespace kubernetes-dashboard
+```
+
+Затем выполнить установку **ingress-nginx** в кластере [тык](https://kubernetes.github.io/ingress-nginx/deploy/)
+
+```bash
+helm upgrade --install ingress-nginx ingress-nginx --repo https://kubernetes.github.io/ingress-nginx --create-namespace --namespace ingress-nginx
+```
+
+Затем выполнить установку **cert-manager** в кластере [тык](https://cert-manager.io/docs/installation/kubectl/)
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.15.3/cert-manager.yaml
+```
+
+Убеждаемся, что всё установленное запущено:
+
+```bash
+user@kuber-master-0:~$ kubectl get pods --namespace kubernetes-dashboard
+NAME                                                    READY   STATUS    RESTARTS   AGE
+kubernetes-dashboard-api-759786b8cc-j8gwx               1/1     Running   0          13m
+kubernetes-dashboard-auth-d849d64bf-7t67s               1/1     Running   0          13m
+kubernetes-dashboard-kong-57d45c4f69-5hljp              1/1     Running   0          13m
+kubernetes-dashboard-metrics-scraper-6b6f6f5d5c-xc2wp   1/1     Running   0          13m
+kubernetes-dashboard-web-75cccd6488-8q5wb               1/1     Running   0          13m
+
+
+user@kuber-master-0:~$ kubectl get pods --namespace ingress-nginx
+NAME                                       READY   STATUS    RESTARTS   AGE
+ingress-nginx-controller-9756f5bd9-9sbsp   1/1     Running   0          6m6s
+
+
+user@kuber-master-0:~$ kubectl get pods --namespace cert-manager
+NAME                                       READY   STATUS    RESTARTS   AGE
+cert-manager-7fbbc65b49-68nqt              1/1     Running   0          16s
+cert-manager-cainjector-6664fc84f6-t9r2q   1/1     Running   0          16s
+cert-manager-webhook-59598898fd-v9rkr      1/1     Running   0          16s
+```
+
+Положить на ВМ с мастер-нодой файл `kubernetes/dashboard/cert-issuer.yaml` из текущего репозитория. Применить манифест, а затем убедиться, что секрет был создан и получен:
+
+```bash
+kubectl apply -f cert-issuer.yaml
+```
+
+Положить на ВМ с мастер-нодой файл `kubernetes/dashboard/dashboard-ingress.yaml` из текущего репозитория. Применить манифест, а затем убедиться, что секрет был создан и получен:
+
+```bash
+kubectl apply -f dashboard-ingress.yaml
+```
+
+Положить на ВМ с мастер-нодой файл `kubernetes/dashboard/dashboard-adminuser.yaml` из текущего репозитория. Применить манифест, а затем убедиться, что секрет был создан и получен:
+
+```bash
+kubectl apply -f dashboard-adminuser.yaml
+
+
+user@kuber-master-0:~$ kubectl get secret admin-user -n kubernetes-dashboard -o jsonpath={".data.token"} | base64 -d
+eyJhbGciOiJSUzI1NiIsImtpZCI6IldhcEpMaG90bWoyY3U2NTV6TkVfSUZsMW9HNFhYMkdFbE1VSktkUF8zVDQifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9uYW1lc3BhY2UiOiJrdWJlcm5ldGVzLWRhc2hib2FyZCIsImt1YmVybmV0ZXMuaW8vc2VydmljZWFjY291bnQvc2VjcmV0Lm5hbWUiOiJhZG1pbi11c2VyIiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZXJ2aWNlLWFjY291bnQubmFtZSI6ImFkbWluLXVzZXIiLCJrdWJlcm5ldGVzLmlvL3NlcnZpY2VhY2NvdW50L3NlcnZpY2UtYWNjb3VudC51aWQiOiJlMWE4MDY0ZS0zZDA5LTRjYTgtOTFjNy1hZmM4Y2MwYmM5ODMiLCJzdWIiOiJzeXN0ZW06c2VydmljZWFjY291bnQ6a3ViZXJuZXRlcy1kYXNoYm9hcmQ6YWRtaW4tdXNlciJ9.Fw_a2bxr4qRG3TthejzU-_azbX8AHV11nIgYbN8cgSZEQ7DND-7lND4fZYja6SOiJHkkM7aCKMOYssm4jnDsHs3Fr-Jl6CZBaqfQtRxnEwJ1mHGUcfn2BiXd-WKdTo3mY-HQ19kz25w42lCFdQyiFd7xj0_h-8VXUNg6p3pes1dD-XHr-5QpFOkOsFOYIsCF0tHWRTuBMhoIJk9PNXMUd3bnE15FnUZir0sEkIDHHqA-lzcl7e-FdGHio25wN-opWiMraUbQwbp1nPhT9eALXkpGjE4tw0LcfcxK7BRmkZa3AnY112zzJuXXPkETA6BeJGw6876jEuhpSKkNwIIEVQ
+```
+
+После успешной установки, проверяем порты у Ingress Controller:
+
+```bash
+user@kuber-master-0:~$ kubectl get svc -n ingress-nginx
+NAME                                 TYPE           CLUSTER-IP     EXTERNAL-IP   PORT(S)                      AGE
+ingress-nginx-controller             LoadBalancer   172.16.0.209   <pending>     80:32178/TCP,443:30492/TCP   2m56s
+ingress-nginx-controller-admission   ClusterIP      172.16.0.240   <none>        443/TCP                      2m56s
+```
+
+Создан Network Load Balancer с именем **kuber-lb**.
+
+- тип `внешний`
+- целевая группа с именем **kuber-lb-target**:
+  - ВМ `kuber-worker-1`
+  - ВМ `kuber-worker-2`
+- проверка состояния:
+  - порт `10256`
+  - протокол `HTTP`
+  - путь `/healthz`
+- обработчик
+  - порт `80`
+  - целевой порт `32178` (получено из вывода проверки портов ingress-nginx)
+- обработчик
+  - порт `443`
+  - целевой порт `30492` (получено из вывода проверки портов ingress-nginx)
+
+Наконец, переходим в браузере по адресу и когда откроется форма, вставить токен от **admin-user**
+
+```
+https://dashboard.51.250.41.0.nip.io/
+
+eyJhbGciOiJSUzI1NiIsImtpZCI6IldhcEpMaG90bWoyY3U2NTV6TkVfSUZsMW9HNFhYMkdFbE1VSktkUF8zVDQifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9uYW1lc3BhY2UiOiJrdWJlcm5ldGVzLWRhc2hib2FyZCIsImt1YmVybmV0ZXMuaW8vc2VydmljZWFjY291bnQvc2VjcmV0Lm5hbWUiOiJhZG1pbi11c2VyIiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZXJ2aWNlLWFjY291bnQubmFtZSI6ImFkbWluLXVzZXIiLCJrdWJlcm5ldGVzLmlvL3NlcnZpY2VhY2NvdW50L3NlcnZpY2UtYWNjb3VudC51aWQiOiJlMWE4MDY0ZS0zZDA5LTRjYTgtOTFjNy1hZmM4Y2MwYmM5ODMiLCJzdWIiOiJzeXN0ZW06c2VydmljZWFjY291bnQ6a3ViZXJuZXRlcy1kYXNoYm9hcmQ6YWRtaW4tdXNlciJ9.Fw_a2bxr4qRG3TthejzU-_azbX8AHV11nIgYbN8cgSZEQ7DND-7lND4fZYja6SOiJHkkM7aCKMOYssm4jnDsHs3Fr-Jl6CZBaqfQtRxnEwJ1mHGUcfn2BiXd-WKdTo3mY-HQ19kz25w42lCFdQyiFd7xj0_h-8VXUNg6p3pes1dD-XHr-5QpFOkOsFOYIsCF0tHWRTuBMhoIJk9PNXMUd3bnE15FnUZir0sEkIDHHqA-lzcl7e-FdGHio25wN-opWiMraUbQwbp1nPhT9eALXkpGjE4tw0LcfcxK7BRmkZa3AnY112zzJuXXPkETA6BeJGw6876jEuhpSKkNwIIEVQ
+```
+
 ## ДЗ 17: Terraform #1
 
 На локальной машине установлен terraform из зеркала по инструкции
