@@ -1,0 +1,50 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: routetasker-server-service
+  namespace: routetasker
+spec:
+  selector:
+    app: routetasker-server
+  ports:
+  - protocol: TCP
+    port: 5050
+
+---
+
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: routetasker-server
+  namespace: routetasker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: routetasker-server
+  template:
+    metadata:
+      labels:
+        app: routetasker-server
+    spec:
+      containers:
+        - name: routetasker-server
+          image: cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker:20240916T215058
+          imagePullPolicy: IfNotPresent         # IfNotPresent
+          ports:
+            - containerPort: 5050
+          env:
+            - name: DB_HOST
+              value: routetasker-db-service
+            - name: DB_TABLE
+              valueFrom:
+                configMapKeyRef:
+                  name: routetasker-configmap   # имя ConfigMap, откуда берется переменная
+                  key: db_table_name            # ключ, значение которого извлекается
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: routetasker-secret      # имя Secret, откуда берется переменная
+                  key: db_password              # ключ, значение которого извлекается
+      imagePullSecrets:
+        - name: registry-secret

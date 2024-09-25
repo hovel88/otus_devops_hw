@@ -1,5 +1,201 @@
 # lachugin_project
 
+## ДЗ 12: Kubernetes - second step
+
+Использован тот же кластер Kubernetes, который был развернут на прошлом ДЗ. В дополнение потребуется установить драйвер Container Storage Interface для работы с сетевыми хранилищами в Yandex Cloud [тык](https://github.com/yandex-cloud/yc-csi-driver).
+
+Создан сервисный аккаунт **lachugin-otus-registry-acc** с ролями `container-registry.images.pusher` и `container-registry.images.puller` для работы реестром Docker-образов. Для нового сервисного аккаунта получаем авторизованный ключ в формате JSON и помещаем его в файл `registry-acc-key.json`:
+
+```bash
+yc iam key create -o registry-acc-key.json --service-account-id <registry-sa-id> --folder-id <folder-id> --format json
+```
+
+Создан сервисный аккаунт **lachugin-otus-kubernetes-acc** с ролью `vpc.publicAdmin` для работы из Kubernetes. Для нового сервисного аккаунта получаем авторизованный ключ в формате JSON и помещаем его в файл `kuber-acc-key.json`:
+
+```bash
+yc iam key create -o kuber-acc-key.json --service-account-id <kuber-sa-id> --folder-id <folder-id> --format json
+```
+
+Копируем на мастер-ноду файл `kuber-acc-key.json`.  
+Создаем в кластере новый Secret для доступа к сетевыми хранилищами:
+
+```bash
+$ kubectl create secret generic yc-csi-sa-key --from-file=sa-key.json -n kube-system
+secret/yc-csi-sa-key created
+```
+
+Копируем на мастер-ноду весь каталог `kubernetes/yc-csi-driver/`.
+
+На мастер-ноде применяем файл `yc-csi-configmap.yaml`:
+
+```bash
+$ kubectl apply -f yc-csi-configmap.yaml
+configmap/yc-csi-config created
+```
+
+На мастер-ноде применяем весь деплой драйвера:
+
+```bash
+$ kubectl apply -f deploy/v1.0.0
+deployment.apps/yc-csi-controller created
+csidriver.storage.k8s.io/disk-csi-driver.mks.ycloud.io created
+daemonset.apps/yc-csi-node created
+serviceaccount/yc-csi-controller created
+clusterrole.rbac.authorization.k8s.io/yc-leases-operator created
+clusterrolebinding.rbac.authorization.k8s.io/yc-leases-operator-role created
+clusterrole.rbac.authorization.k8s.io/yc-external-provisioner-runner created
+clusterrolebinding.rbac.authorization.k8s.io/yc-csi-provisioner-role created
+clusterrole.rbac.authorization.k8s.io/yc-external-attacher-runner created
+clusterrolebinding.rbac.authorization.k8s.io/yc-csi-attacher-role created
+clusterrole.rbac.authorization.k8s.io/yc-external-resizer-runner created
+clusterrolebinding.rbac.authorization.k8s.io/yc-csi-resizer-role created
+storageclass.storage.k8s.io/yc-network-hdd created
+storageclass.storage.k8s.io/yc-network-ssd created
+```
+
+Проверить секрет для Container Registry можно командой 
+
+```bash
+kubectl get secret registry-secret -n routetasker -o=jsonpath='{.data.\.dockerconfigjson}' | base64 --decode
+```
+
+Копируем на мастер-ноду весь каталог `kubernetes/yc-csi-driver/`.
+
+- `kubernetes/deploy_app/00_namespace_routetasker.yaml` - объявляется объект Namespace. в этом неймспейсе будут находиться все ресурсы сервиса
+- `kubernetes/deploy_app/01_configmap_routetasker.yaml` - объявляется объект ConfigMap. сейчас тут хранится переменная с названием таблицы в БД
+- `kubernetes/deploy_app/02_secret_routetasker.yaml` - объявляется пара объектов Secret. в одном хранится пароль для БД. в другом в base64 формате хранится содержимое файла **.docker/config.json** с гредами для сервиского аккаунта для работы с реестром Docker-образов Container Registry в Yandex Cloud
+- `kubernetes/deploy_app/11_volume_routetasker-db.yaml` - объявляется объект StorageClass для определения ресурса сетевого HDD, с доступом через Container Storage Interface в Yandex Cloud. также объявляется объект PersistentVolumeClaim, благодаря которому отправляется запрос на выделение 1GB раздела диска (динамическое резервирование)
+- `kubernetes/deploy_app/12_service_routetasker-db.yaml` - объявляются объекты Service и Deployment. представляют собой службу БД. образ скачивается из Container Registry в Yandex Cloud. монтируется **routetasker-db-volume** - это Volume полученный из PersistentVolumeClaim для постоянного хранения БД вне контейнера. открывается порт 5432, создается ряд переменных ENV
+- `kubernetes/deploy_app/21_service-routetasker-server.yaml` - объявляются объекты Service и Deployment. представляют собой службу сервера маршрутных заданий. образ скачивается из Container Registry в Yandex Cloud. открывается порт 5050, создается ряд переменных ENV
+- `kubernetes/deploy_app/31_ingress_routetasker-server.yaml` - объявляется объект Ingress. определяет правила балансировщика и маршрутизации запросов на внутренний сервис. также работает TLS сертификация через letsencrypt
+
+На мастер-ноде применяем всё содержимое деплоя:
+
+```bash
+kubectl create -f deploy_app/
+```
+
+Можно првоерить, что всё на месте
+
+```bash
+user@kuber-master-0:~$ kubectl get secrets -n routetasker
+NAME                     TYPE                             DATA   AGE
+registry-secret          kubernetes.io/dockerconfigjson   1      4h40m
+routetasker-secret       Opaque                           1      9h
+routetasker-secret-key   kubernetes.io/tls                2      8h
+
+user@kuber-master-0:~$ kubectl get configmaps -n routetasker
+NAME                    DATA   AGE
+kube-root-ca.crt        1      9h
+routetasker-configmap   1      9h
+
+user@kuber-master-0:~$ kubectl get pv -n routetasker
+NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM                              STORAGECLASS     VOLUMEATTRIBUTESCLASS   REASON   AGE
+pvc-abaacd7e-b889-403c-9f43-08037f01c807   1Gi        RWO            Delete           Bound    routetasker/routetasker-db-claim   yc-network-hdd   <unset>                          147m
+
+user@kuber-master-0:~$ kubectl get pvc -n routetasker
+NAME                   STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS     VOLUMEATTRIBUTESCLASS   AGE
+routetasker-db-claim   Bound    pvc-abaacd7e-b889-403c-9f43-08037f01c807   1Gi        RWO            yc-network-hdd   <unset>                 147m
+
+user@kuber-master-0:~$ kubectl get ingress -n routetasker
+NAME                  CLASS   HOSTS                            ADDRESS   PORTS     AGE
+routetasker-ingress   nginx   routetasker.51.250.41.0.nip.io             80, 443   118m
+
+user@kuber-master-0:~$ kubectl get deployments -n routetasker
+NAME                 READY   UP-TO-DATE   AVAILABLE   AGE
+routetasker-db       1/1     1            1           146m
+routetasker-server   1/1     1            1           55m
+
+user@kuber-master-0:~$ kubectl get services -n routetasker
+NAME                         TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)    AGE
+routetasker-db-service       ClusterIP   172.16.0.97    <none>        5432/TCP   146m
+routetasker-server-service   ClusterIP   172.16.0.229   <none>        5050/TCP   56m
+
+user@kuber-master-0:~$ kubectl get pods -n routetasker
+NAME                                  READY   STATUS    RESTARTS   AGE
+routetasker-db-565588794c-v922w       1/1     Running   0          146m
+routetasker-server-58d9c8d968-26l4r   1/1     Running   0          56m
+
+user@kuber-master-0:~$ kubectl describe pods routetasker-db-565588794c-v922w  -n routetasker
+Name:             routetasker-db-565588794c-v922w
+Namespace:        routetasker
+Priority:         0
+Service Account:  default
+Node:             kuber-worker-1/10.20.30.101
+Start Time:       Wed, 25 Sep 2024 18:41:01 +0000
+Labels:           app=routetasker-db
+                  pod-template-hash=565588794c
+Annotations:      cni.projectcalico.org/containerID: bc0f603848a5427942f25873234401101bec7a2bf23ede534b89b68d0be4e7e7
+                  cni.projectcalico.org/podIP: 192.168.89.217/32
+                  cni.projectcalico.org/podIPs: 192.168.89.217/32
+Status:           Running
+IP:               192.168.89.217
+IPs:
+  IP:           192.168.89.217
+Controlled By:  ReplicaSet/routetasker-db-565588794c
+Containers:
+  routetasker-db:
+    Container ID:   containerd://d51618ed6896f3fc79c07c7335eafd7c1c7eee2bf5b13d0fc33ec52117a01bae
+    Image:          cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20240916T215058
+    Image ID:       cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db@sha256:7468ed31af40d4b8a02ab39b96f2f0e5ec94358952d8bf61fd3f1510918cec36
+    Port:           5432/TCP
+    Host Port:      0/TCP
+    State:          Running
+      Started:      Wed, 25 Sep 2024 18:41:13 +0000
+    Ready:          True
+    Restart Count:  0
+    Environment:
+      DB_TABLE:           <set to the key 'db_table_name' of config map 'routetasker-configmap'>  Optional: false
+      POSTGRES_PASSWORD:  <set to the key 'db_password' in secret 'routetasker-secret'>           Optional: false
+    Mounts:
+      /var/lib/postgresql/data from routetasker-db-volume (rw,path="db")
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-c9qd7 (ro)
+Conditions:
+  Type                        Status
+  PodReadyToStartContainers   True 
+  Initialized                 True 
+  Ready                       True 
+  ContainersReady             True 
+  PodScheduled                True 
+Volumes:
+  routetasker-db-volume:
+    Type:       PersistentVolumeClaim (a reference to a PersistentVolumeClaim in the same namespace)
+    ClaimName:  routetasker-db-claim
+    ReadOnly:   false
+  kube-api-access-c9qd7:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+    ConfigMapName:           kube-root-ca.crt
+    ConfigMapOptional:       <nil>
+    DownwardAPI:             true
+QoS Class:                   BestEffort
+Node-Selectors:              <none>
+Tolerations:                 node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                             node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+Events:
+  Type    Reason                  Age   From                     Message
+  ----    ------                  ----  ----                     -------
+  Normal  Scheduled               34s   default-scheduler        Successfully assigned routetasker/routetasker-db-565588794c-v922w to kuber-worker-1
+  Normal  SuccessfulAttachVolume  25s   attachdetach-controller  AttachVolume.Attach succeeded for volume "pvc-abaacd7e-b889-403c-9f43-08037f01c807"
+  Normal  Pulled                  23s   kubelet                  Container image "cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20240916T215058" already present on machine
+  Normal  Created                 23s   kubelet                  Created container routetasker-db
+  Normal  Started                 23s   kubelet                  Started container routetasker-db
+```
+
+Теперь можно проверить, выполнив REST-запрос извне и получив ответ в виде JSON. Убеждаемся, что маршрутизация работает, сервер запрашивает данные из БД и возвращает ответ:
+
+```bash
+$ curl -i "https://routetasker.51.250.41.0.nip.io/api/routetask?VGN=1000&boardID=777777777"
+HTTP/2 200 
+date: Wed, 25 Sep 2024 21:14:09 GMT
+content-type: application/json
+content-length: 123
+strict-transport-security: max-age=31536000; includeSubDomains
+
+{"order_number":11,"route_dir":1,"route_id":"1","table_number":108,"trip_id":"00","trip_number":12,"trip_short_name":"00"}
+```
+
+
 ## ДЗ 11: Kubernetes - first step
 
 Структура сетевой инфраструктуры будет следующая:
