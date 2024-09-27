@@ -53,7 +53,7 @@ storageclass.storage.k8s.io/yc-network-hdd created
 storageclass.storage.k8s.io/yc-network-ssd created
 ```
 
-Проверить секрет для Container Registry можно командой 
+Проверить секрет для Container Registry можно командой:
 
 ```bash
 kubectl get secret registry-secret -n routetasker -o=jsonpath='{.data.\.dockerconfigjson}' | base64 --decode
@@ -75,7 +75,7 @@ kubectl get secret registry-secret -n routetasker -o=jsonpath='{.data.\.dockerco
 kubectl create -f deploy_app/
 ```
 
-Можно првоерить, что всё на месте
+Можно проверить, что всё на месте
 
 ```bash
 user@kuber-master-0:~$ kubectl get secrets -n routetasker
@@ -484,11 +484,10 @@ eyJhbGciOiJSUzI1NiIsImtpZCI6IldhcEpMaG90bWoyY3U2NTV6TkVfSUZsMW9HNFhYMkdFbE1VSktk
 
 ## ДЗ 17: Terraform #1
 
-На локальной машине установлен terraform из зеркала по инструкции
-https://yandex.cloud/ru/docs/tutorials/infrastructure-management/terraform-quickstart.
+На локальной машине установлен terraform из зеркала по инструкции [тык](https://yandex.cloud/ru/docs/tutorials/infrastructure-management/terraform-quickstart).
 
 Был создан сервисный аккаунт **lachugin-otus-terraform-acc** с ролью **editor**.  
-Для него ыбл получен сервисный ключ `terraform-acc-key.json`.
+Для него был получен сервисный ключ `terraform-acc-key.json`.
 
 В yc-cli на локальной машине настроен сервисный профиль
 
@@ -615,7 +614,8 @@ terraform destroy
 В самом GitLab настреоны Webhooks на Push события.
 
 По итогу, при пуше в репозиторий в Telegram-чате будут появляться сообщения формата:
-```
+
+```text
 Репозиторий: lachugin_project. 'Administrator' запушил коммит 'update gitlab-ci'
 ```
 
@@ -623,14 +623,13 @@ terraform destroy
 
 ## ДЗ 9: GitLab CD
 
-В Yandex Cloud создан сервис **Container Registry**: cr.yandex/crpdugj0tquhf6pqn9d6.  
+В Yandex Cloud создан сервис **Container Registry**: `cr.yandex/crpdugj0tquhf6pqn9d6`.  
 Создана переменная в CI/CD с именем **CI_REGISTRY**
 
-Также создан сервисный аккаунт: **lachugin-otus-registry-acc** (с роляим ***container-registry.images.pusher*** и 
-***container-registry.images.puller***). Для сервисного аккаунта сгенерирован авторизованный ключ.  
+Также создан сервисный аккаунт: **lachugin-otus-registry-acc** (с роляим ***container-registry.images.pusher*** и ***container-registry.images.puller***). Для сервисного аккаунта сгенерирован авторизованный ключ.  
 Создана переменная в CI/CD с именем **CI_REGISTRY_KEY**
 
-```
+```bash
 yc iam key create \
   --folder-id b1g3ilj0grh6j4fqspk2 \
   --service-account-name lachugin-otus-registry-acc \
@@ -643,24 +642,29 @@ yc iam key create \
 
 Модифицирован файл **.gitlab-ci.yml**.  
 Теперь он состоит из трех стадий:
+
 - verify (задача verify-job)
 - build (задача build-job)
 - deploy (задача deploy-job)
 
 Задача **verify-job** проводит линтинг (pylint) и тестирование (pytest) кода сервера.  
 Результаты отработки каждой команды сохраняются в архиве артефактов поз именами:
+
 - **lint.result**
 - **unit_test.result**
 
 Задача **build-job** производит сборку двух контейнеров (БД и REST-API севрер на Flask), используя для этого файлы:
+
 - ***/src/Dockerfile.db***
 - ***/src/Dockerfile.server***.
 
 После успешной сборки образов, они пушатся в **Container Registry**. В качестве тегов указывается таймстамп:
+
 - **cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20240916T210223**
 - **cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker:20240916T210223**
 
 Имена образов с теками, запушенные в **Container Registry** передаются на следующую стадию в хранилище артефактов под именами:
+
 - **route_tasker_db.image_name**
 - **route_tasker.image_name**
 
@@ -674,8 +678,32 @@ yc iam key create \
 
 В инфраструктуре Yandex Cloud развернуты 2 виртуальные машины:
 
-- хост с GitLab (инструкции по инсталляции в **gitlab/install_gitlab_host.howto**)
-- раннер GitLab (инструкции по инсталляции в **gitlab/install_gitlab_runner.howto**)
+- хост с GitLab (инструкции по инсталляции [тык](https://about.gitlab.com/install/))
+
+```bash
+# -- Важно, чтобы машина, на которую ставится GitLab была не из плохих по характеристикам, минимум: 2 CPU cores, 8ГБ RAM, 40ГБ HDD
+sudo apt-get update
+sudo apt-get install -y curl openssh-server ca-certificates tzdata perl
+curl https://packages.gitlab.com/install/repositories/gitlab/gitlab-сe/script.deb.sh | sudo bash
+
+sudo EXTERNAL_URL="https://gitlab.example.com" apt-get install gitlab-ce
+# -- или
+sudo EXTERNAL_URL="http://54.55.56.57" apt-get install gitlab-ce
+
+cat /etc/gitlab/initial_root_password
+# -- Войдя в GitLab надо установить пароль, создать пользователей, группы, проекты и т.д.
+```
+
+- раннер GitLab (инструкции по инсталляции [тык](https://docs.gitlab.com/runner/install/linux-manually.html))
+
+```bash
+sudo curl -L --output /usr/local/bin/gitlab-runner "https://s3.dualstack.us-east-1.amazonaws.com/gitlab-runner-downloads/latest/binaries/gitlab-runner-linux-amd64"
+sudo chmod +x /usr/local/bin/gitlab-runner
+sudo useradd --comment 'GitLab Runner' --create-home gitlab-runner --shell /bin/bash
+sudo gitlab-runner install --user=gitlab-runner --working-directory=/home/gitlab-runner
+sudo gitlab-runner start
+# -- Для регистрации раннера в GitLab хосте следуем инструкциям, которые дает сам GitLab
+```
 
 Для примера, IP хоста: 51.250.76.41.
 В хост GitLab загружены исходники текущего проекта.  
@@ -821,7 +849,6 @@ df7ecfaa5687   lachugin88/route-tasker-db:v2   "docker-entrypoint.s…"   20 sec
 подключить его к сети **route_tasker_network**.  
 пробросить порт **5050** из хоста в контейнер
 
-
 ```bash
 docker network create --driver bridge route_tasker_network
 
@@ -898,28 +925,46 @@ Connection: close
 Поднята виртуальная машина, на ней установлен docker.  
 Ключ доступа - такой же как и для бастионного хоста.  
 
-Настройка Docker на чистой виртуальной машине производится согласно инструкциям, описанным в файле **src/install_docker.howto**
+Настройка Docker на чистой виртуальной машине [тык](https://docs.docker.com/engine/install/ubuntu/):
+
+```bash
+sudo apt-get update
+sudo apt-get install ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+
+echo \
+  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
+  $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+sudo groupadd docker
+sudo usermod -aG docker $USER
+```
 
 Проверка доступности образов:
 
 - убедиться, что никаких образов на ВМ нет
 
 ```bash
-$ docker image ls
+docker image ls
 REPOSITORY   TAG       IMAGE ID   CREATED   SIZE
 ```
 
 - убедиться, что служба не запущена (никто не отвечает на REST-API запросы)
 
 ```bash
-$ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
 curl: (7) Failed to connect to 127.0.0.1 port 5050 after 0 ms: Couldn't connect to server
 ```
 
 - спуллить образ с Docker Hub, репозиторий lachugin88/route-tasker (версия v1). убедиться, что репозиторий создан и в него загружен необходимый образ
 
 ```bash
-$ docker pull lachugin88/route-tasker:v1
+docker pull lachugin88/route-tasker:v1
 v1: Pulling from lachugin88/route-tasker
 c6a83fedfae6: Pull complete 
 65a251014d5d: Pull complete 
@@ -938,7 +983,7 @@ docker.io/lachugin88/route-tasker:v1
 - убедиться, что теперь на ВМ есть образ службы
 
 ```bash
-$ docker image ls
+docker image ls
 REPOSITORY                TAG       IMAGE ID       CREATED        SIZE
 lachugin88/route-tasker   v1        1e0b5557b8dd   26 hours ago   66.6MB
 ```
@@ -946,14 +991,14 @@ lachugin88/route-tasker   v1        1e0b5557b8dd   26 hours ago   66.6MB
 - запустить контейнер из скаченного образа
 
 ```bash
-$ docker run -dt -p 5050:5050 --rm --name routetasker lachugin88/route-tasker:v1
+docker run -dt -p 5050:5050 --rm --name routetasker lachugin88/route-tasker:v1
 a2b4856a3909173bf43337156480620cfdd441e88789092f6509298624478804
 ```
 
 - убедиться, что контейнер запущен
 
 ```bash
-$ docker ps
+docker ps
 CONTAINER ID   IMAGE                        COMMAND                  CREATED         STATUS         PORTS                                       NAMES
 a2b4856a3909   lachugin88/route-tasker:v1   "python3 route_taske…"   8 seconds ago   Up 8 seconds   0.0.0.0:5050->5050/tcp, :::5050->5050/tcp   routetasker
 ```
@@ -961,7 +1006,7 @@ a2b4856a3909   lachugin88/route-tasker:v1   "python3 route_taske…"   8 seconds
 - убедиться, что сервис работает (отвечает на REST-API запросы)
 
 ```bash
-$ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
 HTTP/1.1 200 OK
 Server: Werkzeug/3.0.4 Python/3.10.14
 Date: Fri, 06 Sep 2024 19:26:41 GMT
@@ -983,7 +1028,7 @@ Connection: close
 - убедиться, что собрался новый образ
 
 ```bash
-$ docker images
+docker images
 REPOSITORY                                 TAG       IMAGE ID       CREATED          SIZE
 route_tasker_server                        latest    40286880ae18   48 seconds ago   66.6MB
 ```
@@ -991,21 +1036,21 @@ route_tasker_server                        latest    40286880ae18   48 seconds a
 - убедиться, что в текущий момент сервис не работает
 
 ```bash
-$ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
 curl: (7) Failed to connect to 127.0.0.1 port 5050: Connection refused
 ```
 
 - запустить контейнер из образа в фоновом режиме и открыть порт 5050 для работы сервера
 
 ```bash
-$ docker run -dt -p 5050:5050 --rm --name routetasker route_tasker_server:latest 
+docker run -dt -p 5050:5050 --rm --name routetasker route_tasker_server:latest 
 89cab5653289f259e128b446f4a99ee737fda3e21728651e2213aeed1c5daefe
 ```
 
 - убедиться, что контейнер запущен, порты открыты
 
 ```bash
-$ docker ps
+docker ps
 CONTAINER ID   IMAGE                        COMMAND                  CREATED          STATUS          PORTS                                       NAMES
 89cab5653289   route_tasker_server:latest   "python3 route_taske…"   36 seconds ago   Up 34 seconds   0.0.0.0:5050->5050/tcp, :::5050->5050/tcp   routetasker
 ```
@@ -1013,7 +1058,7 @@ CONTAINER ID   IMAGE                        COMMAND                  CREATED    
 - убедиться, что сервис запущен и отвечает на REST-API запросы
 
 ```bash
-$ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
 HTTP/1.1 200 OK
 Server: Werkzeug/3.0.4 Python/3.10.14
 Date: Thu, 05 Sep 2024 11:23:13 GMT
@@ -1034,7 +1079,7 @@ Connection: close
 - запустить скрипт на исполнение, в итоге получем приблизительно такой вывод
 
 ```bash
-$ ./hw3_bastion_infra.sh 
+./hw3_bastion_infra.sh 
 Параметры:
 YC_FOLDER                  = b1g3ilj0grh6j4fqspk2
 YC_ZONE                    = ru-central1-d
@@ -1058,11 +1103,10 @@ hidden_host_id  = fv47n9q8n6ciooik7aia
 ```
 
 
-
 ## ДЗ 2: Yandex Cloud
 
 В инфраструктуре Yandex Cloud доступ через Bastion/SSH настроен.  
-Создано только 2 ВМ:
+Создано 2 ВМ:
 
 - сам бастион хост (IP адрес - 84.201.146.204)
 - тачка, на которой запущена служба (IP адрес - 172.16.16.23)
@@ -1073,22 +1117,22 @@ hidden_host_id  = fv47n9q8n6ciooik7aia
 Чтобы попасть на бастион:
 
 ```bash
-$ ssh bastion@84.201.146.204
+ssh bastion@84.201.146.204
 ```
 
 Чтобы попасть на тачку через бастион:
 
 ```bash
-$ ssh -J bastion@84.201.146.204 user@172.16.16.23
+ssh -J bastion@84.201.146.204 user@172.16.16.23
 ```
 
 Дернуть curl (REST API к запущенному серверу на самой же ВМ) и ожидать JSON в ответ:
 
 ```bash
-$ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
+curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777"
 ```
 
----
+
 
 ## Прочее
 
@@ -1098,4 +1142,3 @@ $ curl -X GET -i "http://127.0.0.1:5050/api/routetask?VGN=1000&boardID=777777777
 - включить службу:
   - `sudo systemctl enable`
   - `sudo systemctl start`
-
