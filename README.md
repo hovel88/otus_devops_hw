@@ -1,5 +1,162 @@
 # lachugin_project
 
+## ДЗ 14: Kubernetes - fourth step
+
+Использован тот же кластер Kubernetes, который был развернут в ДЗ №11.
+
+Устанавливаем **ingress-nginx** в кластере [тык](https://github.com/kubernetes/dashboard/tree/master):
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.11.2/deploy/static/provider/cloud/deploy.yaml
+```
+
+Проверяем порты у Ingress Controller:
+
+```bash
+$ kubectl get services -n ingress-nginx
+NAME                                 TYPE           CLUSTER-IP     EXTERNAL-IP   PORT(S)                      AGE
+ingress-nginx-controller             LoadBalancer   172.16.0.209   <pending>     80:32178/TCP,443:30492/TCP   4h
+ingress-nginx-controller-admission   ClusterIP      172.16.0.240   <none>        443/TCP                      4h
+```
+
+Создаем Network Load Balancer с именем **kuber-lb**.
+
+- тип `внешний`
+- целевая группа с именем **kuber-lb-target**:
+  - ВМ `kuber-worker-1`
+  - ВМ `kuber-worker-2`
+- проверка состояния:
+  - порт `10256`
+  - протокол `HTTP`
+  - путь `/healthz`
+- обработчик
+  - порт `80`
+  - целевой порт `32178` (получено из вывода проверки портов ingress-nginx)
+- обработчик
+  - порт `443`
+  - целевой порт `30492` (получено из вывода проверки портов ingress-nginx)
+
+Фиксируем внешний IP-адрес для Network Load Balancer. В нашем случае получаем статический IP-адрес `51.250.41.0`.
+
+Далее воспользуемся сервисом [nip.io](https://nip.io/), через который можно будет получить валидное доменное имя из IP, т.е. доменное имя `51.250.41.0.nip.io` будет адекватно резольвиться в наш статический IP `51.250.41.0`. Такое доменное имя принимается центром сертификации `letsencrypt.org` (он будет предоставлять бесплатные криптографические сертификаты X.509 для шифрования передаваемых через данных).
+
+Устанавливаем **cert-manager** в качестве ACME-issuer контроллера в кластере [тык](https://cert-manager.io/docs/configuration/acme/):
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.15.3/cert-manager.yaml
+```
+
+Создаем ресурс **ClusterIssuer**, который будет выполнять запросы к серверу `letsencrypt.org` и секреты будут автоматически помещаться в `letsencrypt-key-secret`.  
+Для этого скопировать на мастер-ноду файл `kubernetes/ingress_controller/01_cert-issuer.yaml`. А затем применить манифест:  
+
+```bash
+kubectl apply -f 01_cert-issuer.yaml
+```
+
+Убедиться, что секрет был получен:
+
+```bash
+kubectl get secrets letsencrypt-key-secret -n cert-manager
+NAME                     TYPE     DATA   AGE
+letsencrypt-key-secret   Opaque   1      3h
+
+kubectl get secrets letsencrypt-key-secret -n cert-manager -o jsonpath={".data.tls\.key"} | base64 -d
+-----BEGIN RSA PRIVATE KEY-----
+MIIEowIBAAKCAQEA2GiebpRQz4PTH8F7NmhSPU6Z30AXhKTsqJAz5UVatnyFJ+19
++6R5lHpC4DOUUXP+fGHj6+lM7t2nUeQqLSmxwKahYj0cxR0KiZbFw3OALHDxgiWr
+BIwi0Hd24gYTRDuH5+f6FQtW5ISIxH5iyjpalbcIrNWjEbByglvJiqahsXGFxIey
+2G/org8fYtONh+vBnDqriKVg4pgwUXCIQM7dzALpmp484bBIlPJTE5CCskTVAX3A
+RzFwaUl5gx+tQ7klRacYYFscKcRhv5ooBVnyd7OVH6qdulPRiEj7r5sXV3Y5UEaY
+FEBrm84Xt93hHXcKMxd0fRljvELypHa6Ej4+XwIDAQABAoIBADhkmtSKBbztxziB
+PNBiwvuC3goVM4u3Roxud3eJaSggrrpG4wuOQrh0W7T8++t15J0ZDUHOm+OrEwz9
+/heiw9VGFsv4zOR4uuQ7y/EwyffKvsSBeF1I/1F/sBUaLC8drD68bqjJOa129ATw
+QmIcbrqQ5cvUKBhV+KELtitRXNVWGytd37CvCzaKY++fUnEFetPee2PTK1PFZpV4
+MzBVINtySz/e9JerQhifP1htGGn5uJB0muBmY0wPGa6TTKqflvirg+ZOvy8jjAsK
+b9crC5QhSKXLOSVU66m+cy00apLAgHeh5JbvCvpne7jnjG6U+b05S/jjIUMkftsm
+iFQncCECgYEA534Ox+rpTF9LO2Hw4ZAh2JPUSx7vjoHSBFHNRUQ7LrRrCEMXcic5
+OPKPa5VhjJt87pzaUau8LygIXQI0qqeN3iuQ8gBD8UJO2WmMTqsV3jOOIsNkdGl7
+R13qQ4nQQKoycI8k0V5t7hHHTOGCum0DnntDONbsb826YFJoduJ6+gkCgYEA71HC
+WmKtUQEAto2u3X1pQblDR/HPvL+PbENKgr8NkK8JExs7xleIc/q/XQUOqP5+teH3
+t1Lqz7auLsvagKXCQ3htNBvgSBtA9bHYj6reftPq+VCNxQ3W4Dp3tXwNGRCxUCwn
+zIOUw0BMbycDcHfjJtnPmR/RezpTqB8RmRlmrycCgYBT2voHuTShkbNy41uamddo
+2MQCIkas3KHzJp6xBLJbjMdoysTneQXldxg05Hvdr0VmOjNrekZE3r+I0Y+6cc+W
+NzneL/JsppRhdTZ6GMdnIk3OkfEFqmAZzg9aP8XMZtq2o2O24/n2T0JeuyHb3jl9
+YzFKmbA0H9XvpmppBkl94QKBgE/6lOc7/wwJN8HKi9v9o4WRcojCqVg89KOLwYT8
+cH4f4Pp/qXRZoIKSFA30OLgFhTcns2+SyGJufLuq6PUBcHC3+Fbn0gaHBSiXLPam
+dgEQtYBoiViHjX4WTBdcw8vSpk9S0mIovziZbnHfKekWR9WeCSD1Xz69eWPALlNq
+B8UVAoGBAOa8neIMCtPJ5hiqnl0wRUK4YVbs/IyTNqvCTrFgHHtkx+JEMya9jXV0
+fqQtT4l2W4WUR3mZl8pwwhbAfQ+n1GxvbLZN/taOIO6qq6eGi+pr2vKcZ42D/rBU
+r2eAXSS+Dn3Gg0PjuNppG2DzD6k6HTCLsE9Iog0K/icGECiTJkp+
+-----END RSA PRIVATE KEY-----
+```
+
+Используем внутренний механизм **ingress-shim** компонента `cert-manager` [тык](https://cert-manager.io/docs/usage/ingress/) для подписи запросов между элементами развернутой инфраструктуре кластера, для получения сертификатов.  
+Нужно создать Ingress-ресурс **routetasker-ingress** (можно посмотреть в файле `kubernetes/ingress_controller/02_routetasker-ingress.yaml`), добавить к нему аннотацию `cert-manager.io/cluster-issuer: letsencrypt-key`, благодаря чему **ingress-shim**, просматривающий Ingress-ресурсы сможет понять к какому ACME-issuer контроллеру обратиться.
+
+Указываем правила, для коммутации запросов. В нашем случае, при обращении по `routetasker.51.250.41.0.nip.io`, запрос будет коммутироваться на внутренний сервис `routetasker-server-service` и порт `5050`.  
+При этом, **routetasker-ingress** через cert-manager **letsencrypt-key** автоматически обратиться в центр сертификации за получением сертификата для запроса.  
+Сертификат будет сохранен в `routetasker-secret-key`.
+
+Надо скопировать на мастер-ноду файл `kubernetes/ingress_controller/02_routetasker-ingress.yaml`. А затем применить манифест:  
+
+```bash
+kubectl apply -f 02_routetasker-ingress.yaml
+```
+
+Убедиться, что секрет был получен:
+
+```bash
+kubectl get secrets routetasker-secret-key -n routetasker
+NAME                     TYPE                DATA   AGE
+routetasker-secret-key   kubernetes.io/tls   2      3h
+
+kubectl get secrets routetasker-secret-key -n routetasker -o jsonpath={".data.tls\.key"} | base64 -d
+-----BEGIN RSA PRIVATE KEY-----
+MIIEpAIBAAKCAQEAuMksLtOa2v73v3OvOpMi70ylEyJI1y/BhYi22aLGyWQLbcbF
+eJH1f8YzPlJYRCiL79a05R/VJvMEtMFRpoNlK/cSwW8RJafm7qCx17I5fe5GVwv/
+rwSGUc7iS2NldAHsjwovTVvkiRqiC7hYeYbMM62HK9XFX2u+E7CHPV1ZkHwRzwuM
+agSwO+rhc5pAy3TeBuhXFV4QzTSPQTN77e7fkyPmrM6rCQCidTpVDJ6kV5kWT3E3
+zrmbA5aCgK9YN/lOtPHOwOFP5q3WXPh2sK4g9Gs5b2nMS7lHeb1d/ebsSZTCj7vj
+3x8DdVpkETiBRBC8F9rPOXvLEeAaQItUgFx3+wIDAQABAoIBAQCGfNQNWLDyBnOm
+Abpc9U2NwMi7/k3pX7aHS5NZHqFzXb77rJl4QTLeRhBxoVjgcmo2qpuJzvtBl8mr
+DLAycpslvnMGGaHvOB5ZOtd01yAEyXCkVfVHGhHwZJRKrhLeta/IA2+d6+2O47Vg
+tlCeUj84tWkVvEYkRrRWfDpRrSlMf+Ma4mWM6UXkepR/YG4LlYmOTgW4jrrh23ny
+VMopA3XNuXqP16OppwJRXyLGrtP600nM4c0mDK6C69oLf3g63hV0yLhsDFvnpwpN
+sd63Gki0/Pj/z7XQ9o3qnZe0DHMJOXxsH7Vms8WiEQP1/hAeswZK+gCLt7qIND9C
+O+seSn0hAoGBAM3Xvki1HrSip83MQ+/QlBg5qN4s7j0fNuIl8rp3Rcv+qyHkLOHq
+pRw9Ughze4Mww++31FxzSvYKnDisNMbvTp0qj0qauog1XvAbX8Q1XWWdL0xxLuNI
+GLiOngCF/7kdLEAZmT2MZYXC3JMegWEtjTES0VVSGkXN+n4kogLKHoCJAoGBAOXP
+67LwKxBWp1x2yAmecrKyGnirL175aFJRTnMuFqsWPcse29a+fJt1ls3qAsXm75Mz
+MkbcalDGjqQAM6ipQF6XvLsPoz5ONHjZa4wEDZGkbOquV6XNwA714X3P/LdVsG5A
+RTokQrnaQhoIKYImyp6ezYn5dLOE7mdsSGU/O+tjAoGBAIT9jJ0hF9OQ+2WFQadh
+VS1Jo4bX9Jxc3HLEHczHXrrrsNlWuIDFvyM9oxB+vCAIk67/UB7jBl1sgX5EFF0r
+I9l7M9T5nuZ9xPbQWNFFwS/znCmBPs/tNruWuRKRgKSy6nIHl/AiEz2WpjgPD3wf
+mAdKpyC+yOasq9hwBpRSzd4xAoGAEfNGpshppLIQCoHgqBevP9P3i1tbrOBwTJW7
+OfXsoVpwYzA63bAtTXtG1zijFNAwAGBsWeqXh02rEJZPcqodtAXIIRhcmN5E7PeW
+le4vHSQpub76a6IBkWmVPl2DkNJpoIL2pU71w0yQAzaF/3uGMhOXXGKWwfrtIDju
+ArKIvJ8CgYBt6n2V6KcCtZ+/6pZHf5ABVOApzc7YoUfAUq79uCkli5RGV32ieSuY
+sg2AdVe8S39oIvfc2t14N49jRrUQBZQQhIuTfvWZTUrLYdOLSA49SmmrgggoXDie
+X0a4Lh8cLl6MhZhD6XR3bGxNUjsQga2HWvL8M/LsslLt86T1s75aBQ==
+-----END RSA PRIVATE KEY-----
+```
+
+Теперь всё готово и можно проверить. Сервис доступен по адресу `routetasker.51.250.41.0.nip.io`.
+
+Выполняем REST-запрос извне и получив ответ в виде JSON. Убеждаемся, что маршрутизация работает, сервер запрашивает данные из БД и возвращает ответ:
+
+```bash
+$ curl -i "https://routetasker.51.250.41.0.nip.io/api/routetask?VGN=1000&boardID=777777777"
+HTTP/2 200 
+date: Fri, 27 Sep 2024 12:13:36 GMT
+content-type: application/json
+content-length: 123
+strict-transport-security: max-age=31536000; includeSubDomains
+
+{"order_number":11,"route_dir":1,"route_id":"1","table_number":104,"trip_id":"00","trip_number":12,"trip_short_name":"00"}
+```
+
+
+
 ## ДЗ 13: Kubernetes - third step
 
 Для контроля доступа будем использовать механизм RBAC (Role-based access control) - он опирается на роли отдельных пользователей в компании. RBAC можно использовать со всеми ресурсами Kubernetes, которые поддерживают CRUD (Create, Read, Update, Delete). По умолчанию доступ **запрещает всё**, поэтому в ролях описываются только **разрешающие правила**. Возможные операций: `create`, `get`, `delete`, `list`, `update`.
