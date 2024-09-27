@@ -1,5 +1,255 @@
 # lachugin_project
 
+## ДЗ 13: Kubernetes - third step
+
+Для контроля доступа будем использовать механизм RBAC (Role-based access control) - он опирается на роли отдельных пользователей в компании. RBAC можно использовать со всеми ресурсами Kubernetes, которые поддерживают CRUD (Create, Read, Update, Delete). По умолчанию доступ **запрещает всё**, поэтому в ролях описываются только **разрешающие правила**. Возможные операций: `create`, `get`, `delete`, `list`, `update`.
+
+Для управления RBAC в Kubernetes используются объекты:
+
+- `Role` - используется только для предоставления доступа к ресурсам внутри определенного пространства имен
+- `ClusterRole` - может предоставлять те же разрешения, что и Role, а также давать доступ к ресурсам, доступных в пределах всего кластера, и нересурсным endpoint'ам (вроде /healthz)
+- `RoleBinding` - объект содержит список пользователей, групп или учетных записей служб и ссылку на предоставляемую роль (т.е. связывает роль и пользователей) в рамках определенного пространства имен
+- `ClusterRoleBinding` - действует как и RoleBinding. но работает в масштабах всего кластера.
+
+Сформируем несколько **ClusterRole** (посмотреть можно в каталоге `kubernetes/access_control/roles/`):
+
+- **owner-permissions** - может всё и над всеми ресурсами
+- **editor-permissions** - может читать и редактировать многие (но не все) ресурсы
+- **viewer-permissions** - может только просматривать и получать список ряда ресурсов, а секреты и конфигурации не может даже просматривать
+
+Сформируем несколько привязок ролей **RoleBinding** к группам (посмотреть можно в каталоге `kubernetes/access_control/roles`):
+
+- **group-devops** - формирует группу пользователей с правами **owner-permissions** в неймспейсе `routetasker`
+- **group-developers** - формирует группу пользователей с правами **editor-permissions** в неймспейсе `routetasker`
+
+Привязки ролей можно выполнить как конкретному пользователю, тогда в `subjects` надо будет указать `kind: User`, но так же можно привязать роли к группе, т.е. в `subjects` надо будет указать `kind: Group`.  
+`User` и `Group` будут соответствовать полям **CommonName (CN)** и **Organization (O)** из клиентского сертификата, который будет предъявляться при отправке запроса по протоколу HTTPS/TLS.  
+Воспользуемся именно механизмом групп, т.е. добавим роги группам, а конкретных пользователей будет добавлять в нужные группы.
+
+Копируем весь каталог `kubernetes/access_control/roles` на мастер-ноду и применяем все манифесты:
+
+```bash
+kubectl create -f roles/
+clusterrole.rbac.authorization.k8s.io/owner-permissions created
+clusterrole.rbac.authorization.k8s.io/editor-permissions created
+clusterrole.rbac.authorization.k8s.io/viewer-permissions created
+rolebinding.rbac.authorization.k8s.io/group-devops created
+rolebinding.rbac.authorization.k8s.io/group-developers created
+```
+
+Для дальнейшего примера, предположим что нужно создать 2 пользователя:
+
+- **pupa** - является разработчиком и devops (просто чтобы показать применение сертификата пользователя для двух групп), входит в группы `group-devops` и `group-developers`
+- **lupa** - является только разработчиком, входит в группу `group-developers`
+
+Для доступа пользователей будем применять **X.509 сертификаты**. Для этого заходим на мастер-ноду кластера под пользователем, имеющим доступ к ключу центра сертификации кластера Kubernetes (находится в `/etc/kubernetes/pki/ca.key`).
+
+Для всех пользователей:
+
+- создаем сертификаты для `pupa`
+
+  1. генерация ключа
+
+      ```bash
+      mkdir -p ~/pupa/.certs/
+      cd ~/pupa
+      openssl genrsa -out .certs/pupa.key 2048
+      ```
+
+  2. создание запроса на сертификат (certificate signing request, CSR).  
+  тут  
+  `CN` - имя пользователя (CommonName)  
+  `O` - группа (Organization), может отсутствовать, или присутствовать несколько раз, если пользователь относится к нескольким группам  
+  **Примечание:** тут добавлены две группы
+
+      ```bash
+      openssl req -new \
+        -out .certs/pupa.csr \
+        -key .certs/pupa.key \
+        -subj "/CN=pupa/O=group-devops/O=group-developers"
+      ```
+
+  3. обработка запроса на сертификат при помощи ключей CA кластера Kubernetes, получение сертификата пользователя
+
+      ```bash
+      sudo openssl x509 -req \
+        -out .certs/pupa.crt \
+        -in .certs/pupa.csr \
+        -CA /etc/kubernetes/pki/ca.crt \
+        -CAkey /etc/kubernetes/pki/ca.key \
+        -CAcreateserial \
+        -days 365
+      ```
+
+  4. создание конфигурационного файла **kubeconfig** с параметрами кластера
+
+      ```bash
+      kubectl config set-cluster kubernetes \
+        --certificate-authority=/etc/kubernetes/pki/ca.crt \
+        --server=https://kuber-cluster:6443 \
+        --embed-certs=true \
+        --kubeconfig=pupa.kubeconfig
+      ```
+
+  5. добавление учетных данных пользователя в **kubeconfig**
+
+      ```bash
+      kubectl config set-credentials pupa \
+        --client-certificate=.certs/pupa.crt \
+        --client-key=.certs/pupa.key \
+        --embed-certs=true \
+        --kubeconfig=pupa.kubeconfig
+      ```
+
+  6. добавление контекста в **kubeconfig**
+
+      ```bash
+      kubectl config set-context pupa-context \
+        --cluster=kubernetes \
+        --namespace=routetasker \
+        --user=pupa \
+        --kubeconfig=pupa.kubeconfig
+      ```
+
+  7. задание контекста по умолчанию в **kubeconfig**
+
+      ```bash
+      kubectl config use-context pupa-context \
+        --kubeconfig=pupa.kubeconfig
+      ```
+
+- создаем сертификаты для `lupa`
+
+  1. генерация ключа
+
+      ```bash
+      mkdir -p ~/lupa/.certs/
+      cd ~/lupa
+      openssl genrsa -out .certs/lupa.key 2048
+      ```
+
+  2. создание запроса на сертификат (certificate signing request, CSR).  
+  тут  
+  `CN` - имя пользователя (CommonName)  
+  `O` - группа (Organization), может отсутствовать, или присутствовать несколько раз, если пользователь относится к нескольким группам  
+  **Примечание:** тут добавлена только одна группа
+
+      ```bash
+      openssl req -new \
+        -out .certs/lupa.csr \
+        -key .certs/lupa.key \
+        -subj "/CN=lupa/O=group-developers"
+      ```
+
+  3. обработка запроса на сертификат при помощи ключей CA кластера Kubernetes, получение сертификата пользователя
+
+      ```bash
+      sudo openssl x509 -req \
+        -out .certs/lupa.crt \
+        -in .certs/lupa.csr \
+        -CA /etc/kubernetes/pki/ca.crt \
+        -CAkey /etc/kubernetes/pki/ca.key \
+        -CAcreateserial \
+        -days 365
+      ```
+
+  4. создание конфигурационного файла **kubeconfig** с параметрами кластера
+
+      ```bash
+      kubectl config set-cluster kubernetes \
+        --certificate-authority=/etc/kubernetes/pki/ca.crt \
+        --server=https://kuber-cluster:6443 \
+        --embed-certs=true \
+        --kubeconfig=lupa.kubeconfig
+      ```
+
+  5. добавление учетных данных пользователя в **kubeconfig**
+
+      ```bash
+      kubectl config set-credentials lupa \
+        --client-certificate=.certs/lupa.crt \
+        --client-key=.certs/lupa.key \
+        --embed-certs=true \
+        --kubeconfig=lupa.kubeconfig
+      ```
+
+  6. добавление контекста в **kubeconfig**
+
+      ```bash
+      kubectl config set-context lupa-context \
+        --cluster=kubernetes \
+        --namespace=routetasker \
+        --user=lupa \
+        --kubeconfig=lupa.kubeconfig
+      ```
+
+  7. задание контекста по умолчанию в **kubeconfig**
+
+      ```bash
+      kubectl config use-context lupa-context \
+        --kubeconfig=lupa.kubeconfig
+      ```
+
+Для примера, посмотреть содержимое X.509 сертификата можно командой:
+
+```bash
+openssl x509 -in ./pupa/.certs/pupa.crt -text -noout
+Certificate:
+    Data:
+        Version: 1 (0x0)
+        Serial Number:
+            14:1e:96:22:80:be:92:1c:41:8d:b1:5e:1e:e5:77:37:a7:86:db:e0
+        Signature Algorithm: sha256WithRSAEncryption
+        Issuer: CN = kubernetes
+        Validity
+            Not Before: Sep 27 09:45:54 2024 GMT
+            Not After : Sep 27 09:45:54 2025 GMT
+        Subject: CN = pupa, O = group-devops, O = group-developers
+        Subject Public Key Info:
+            Public Key Algorithm: rsaEncryption
+                RSA Public-Key: (2048 bit)
+                Modulus:
+                    00:b6:4d:0e:80:4b:bc:a7:ac:ff:44:0b:15:cd:d8:
+                    ec:70:4e:15:2d:47:db:4d:b2:c6:92:38:7a:94:7a:
+                    4b:9d:d4:92:c0:55:f9:c8:d7:d1:82:b9:06:bf:b4:
+                    6b:55:b2:7e:bc:84:f6:ff:03:5d:1a:0e:e2:fe:e6:
+                    c1:77:4d:b3:9e:9c:2f:86:a4:34:da:c6:a2:1e:e6:
+                    13:61:23:cd:29:89:75:70:44:83:1b:e0:ce:72:f3:
+                    65:44:e5:c3:f5:45:72:ed:3e:c7:40:ad:ab:0f:49:
+                    f9:56:2f:9b:58:68:4d:43:f0:0a:55:53:f9:c2:71:
+                    29:2a:d7:88:d1:eb:7d:d4:94:7f:33:62:3a:84:14:
+                    8b:6c:1e:28:74:3d:e9:e6:6d:ec:16:03:ab:e5:73:
+                    f8:b9:d5:49:16:41:44:72:2a:30:f4:0a:d2:ac:56:
+                    4e:e3:bb:5c:55:0a:d1:0c:a3:77:b1:a9:3e:43:dd:
+                    0a:37:94:bf:53:55:fc:79:36:4f:fa:47:d2:51:30:
+                    9c:8f:e9:70:46:cb:dc:f7:6d:48:5b:fd:f4:25:1f:
+                    ed:7a:48:aa:0c:51:de:2e:cd:31:43:55:ba:49:8d:
+                    15:7d:16:a0:5b:a8:45:1a:66:75:11:32:32:ac:51:
+                    30:53:11:37:b8:8e:bf:76:e2:2f:43:60:ff:cb:f3:
+                    69:9f
+                Exponent: 65537 (0x10001)
+    Signature Algorithm: sha256WithRSAEncryption
+         8a:0b:1c:e3:96:a0:6e:72:f0:39:23:8d:82:f9:5c:2d:1c:c7:
+         25:ec:0b:4b:ad:03:45:8b:d1:3a:62:72:e0:d9:6e:5a:c8:7e:
+         57:d8:17:06:37:42:7d:6e:ae:2e:f4:78:d9:2e:3e:41:58:3b:
+         7a:d0:67:07:f6:32:d1:a1:f0:d0:46:7c:f4:51:42:75:68:da:
+         a8:04:74:aa:7c:53:d6:35:1d:ec:94:00:ba:ff:db:43:ca:2f:
+         0c:49:6f:08:89:4c:f2:d2:bf:b0:b6:75:ca:8b:65:2c:b4:bc:
+         b0:db:c0:db:21:24:25:fb:29:78:c2:cf:8c:0c:2c:28:d0:5a:
+         cc:b9:cd:86:04:c0:ad:70:75:4c:dd:d1:9b:60:d2:ff:73:43:
+         d7:10:5f:d1:28:28:15:a8:8b:18:99:d7:8b:14:31:a2:55:6d:
+         64:56:09:ce:3e:8a:da:e5:56:48:b4:89:bd:62:98:30:ef:47:
+         33:e0:92:ff:a4:10:d7:d6:4d:82:10:3d:0e:87:a3:bd:25:ec:
+         86:04:d0:5d:88:e2:42:2f:11:07:53:c0:98:83:71:13:33:f1:
+         43:f5:f9:c0:55:98:69:f3:cb:26:83:f0:28:02:11:e9:e9:57:
+         94:55:a3:74:0a:26:ed:ff:e5:61:46:44:b0:0d:4d:57:34:a8:
+         15:ad:5c:57
+```
+
+Ключи, сертификаты и файлы kubeconfig можно посмотреть в каталоге `kubernetes/access_control/users`.
+
+
+
 ## ДЗ 12: Kubernetes - second step
 
 Использован тот же кластер Kubernetes, который был развернут на прошлом ДЗ. В дополнение потребуется установить драйвер Container Storage Interface для работы с сетевыми хранилищами в Yandex Cloud [тык](https://github.com/yandex-cloud/yc-csi-driver).
@@ -20,7 +270,7 @@ yc iam key create -o kuber-acc-key.json --service-account-id <kuber-sa-id> --fol
 Создаем в кластере новый Secret для доступа к сетевыми хранилищами:
 
 ```bash
-$ kubectl create secret generic yc-csi-sa-key --from-file=sa-key.json -n kube-system
+kubectl create secret generic yc-csi-sa-key --from-file=sa-key.json -n kube-system
 secret/yc-csi-sa-key created
 ```
 
@@ -29,14 +279,14 @@ secret/yc-csi-sa-key created
 На мастер-ноде применяем файл `yc-csi-configmap.yaml`:
 
 ```bash
-$ kubectl apply -f yc-csi-configmap.yaml
+kubectl apply -f yc-csi-configmap.yaml
 configmap/yc-csi-config created
 ```
 
 На мастер-ноде применяем весь деплой драйвера:
 
 ```bash
-$ kubectl apply -f deploy/v1.0.0
+kubectl apply -f deploy/v1.0.0
 deployment.apps/yc-csi-controller created
 csidriver.storage.k8s.io/disk-csi-driver.mks.ycloud.io created
 daemonset.apps/yc-csi-node created

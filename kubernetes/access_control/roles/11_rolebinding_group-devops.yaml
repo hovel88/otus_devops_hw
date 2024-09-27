@@ -1,0 +1,13 @@
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: group-devops
+  namespace: routetasker
+subjects:
+- kind: Group
+  name: devops
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: owner-permissions
+  apiGroup: rbac.authorization.k8s.io

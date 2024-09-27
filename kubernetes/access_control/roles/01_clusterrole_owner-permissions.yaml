@@ -1,0 +1,15 @@
+kind: ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: owner-permissions
+rules:
+# apiGroups описывает API-группу манифеста,
+# т.е. то, что написано в поле apiVersion до слеша
+# если в apiVersion указана только версия, без группы,
+# то считается, что у этого манифеста так называемая корневая группа (core-group)
+- apiGroups:
+  - '*'     # * означает любые API groups
+  resources:
+  - '*'     # * означает любые ресурсы
+  verbs:
+  - '*'     # * означает любые действия

@@ -1,0 +1,39 @@
+kind: ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: viewer-permissions
+rules:
+# apiGroups описывает API-группу манифеста,
+# т.е. то, что написано в поле apiVersion до слеша
+# если в apiVersion указана только версия, без группы,
+# то считается, что у этого манифеста так называемая корневая группа (core-group)
+- apiGroups:
+  - '*'     # * означает любые API groups
+  resources:
+  - endpoints
+  - persistentvolumeclaims
+  - pods
+  - pods/log
+  - pods/portforward
+  - podtemplates
+  - replicationcontrollers
+  - resourcequotas
+  - services
+  - events
+  - daemonsets
+  - deployments
+  - replicasets
+  - ingresses
+  - networkpolicies
+  - poddisruptionbudgets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - '*'     # * означает любые API groups
+  resources:
+  - configmaps
+  - secrets
+  verbs:
+  - list
