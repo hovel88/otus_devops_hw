@@ -3,10 +3,55 @@
 '''Utility plays role of HTTP-API REST server for routetasker module'''
 
 from time import gmtime, strftime
+from urllib.parse import urlparse
 import os
 import logging
 import psycopg2 as pgsql
 from flask import Flask, make_response, jsonify, request
+
+from typing import Iterable
+from prometheus_client import generate_latest
+from opentelemetry import trace, metrics
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.metrics import get_meter, Observation, CallbackOptions
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.exporter.prometheus import PrometheusMetricReader
+from opentelemetry.sdk.resources import SERVICE_NAME, Resource
+
+
+# ---------------------------------------------------------
+
+resource = Resource.create({SERVICE_NAME: os.environ.get('APP_SERVICE_NAME', "routetasker-service")})
+
+reader = PrometheusMetricReader()
+meter_provider = MeterProvider(resource=resource, metric_readers=[reader])
+metrics.set_meter_provider(meter_provider)
+
+def cpu_time_callback(options: CallbackOptions) -> Iterable[Observation]:
+    observations = []
+    with open("/proc/stat") as procstat:
+        procstat.readline()  # skip the first line
+        for line in procstat:
+            if not line.startswith("cpu"):
+                break
+            cpu, *states = line.split()
+            observations.append(Observation(
+                int(states[0]) // 100, {"cpu": cpu, "state": "user"}))
+            observations.append(Observation(
+                int(states[1]) // 100, {"cpu": cpu, "state": "nice"}))
+            observations.append(Observation(
+                int(states[2]) // 100, {"cpu": cpu, "state": "system"}))
+    return observations
+
+meter = get_meter("simple-meter")
+counter = meter.create_counter("simple-counter")
+meter.create_observable_counter(
+    "system.cpu.time",
+    callbacks=[cpu_time_callback],
+    unit="s",
+    description="CPU time"
+)
 
 # ---------------------------------------------------------
 # переменные, необходимые для работы
@@ -18,13 +63,20 @@ _test_mode  = False     # pylint: disable=invalid-name
 _db_table   = None      # pylint: disable=invalid-name
 _connection = None      # pylint: disable=invalid-name
 _cursor     = None      # pylint: disable=invalid-name
-if 'DB_TABLE' in os.environ and 'DB_HOST' in os.environ:
+if 'DB_TABLE' in os.environ and 'DB_URI' in os.environ:
     _test_mode = False
-    _db_table   = os.environ['DB_TABLE']
-    _connection = pgsql.connect(host     = os.environ['DB_HOST'],
-                                database = 'postgres',
-                                user     = 'postgres',
-                                password = os.environ['POSTGRES_PASSWORD'])
+    _db_table  = os.environ['DB_TABLE']
+
+    # result = urlparse("postgresql://postgres:ololo@routetasker-db-service/postgres")
+    result = urlparse(os.environ['DB_URI'])
+    username = result.username
+    password = result.password
+    hostname = result.hostname
+    database = result.path[1:]
+    _connection = pgsql.connect(database = database,
+                                user     = username,
+                                password = password,
+                                host     = hostname)
     _cursor = _connection.cursor()
 else:
     _test_mode = True
@@ -97,7 +149,7 @@ def db_task_vehicle_in_roster(vgn, board_id, current_time):
         task["trip_number"]     = row[3]    # from SELECT `task_trip_number`
         task["table_number"]    = row[4]    # from SELECT `task_table_number`
         task["trip_short_name"] = row[5]    # from SELECT `task_trip_short_name`
-        task["trip_id"]         = row[5]    # from SELECT `task_trip_id`
+        task["trip_id"]         = row[6]    # from SELECT `task_trip_id`
         return True, task
     # ключа (ТС) с такими параметрами в словаре нет
     return False, {}
@@ -163,31 +215,31 @@ def get_routetask():
         board_id = args.get("boardID")
     app.logger.debug("RECV /api/routetask")
     app.logger.debug("[VGN='%s'   boardID='%s']",
-                     vgn, board_id)
+                    vgn, board_id)
     found, task = task_vehicle_in_roster(vgn, board_id, current_time)
     if found:
         app.logger.debug("  requested vehicle (%s, %s) was found in roster",
-                         vgn, board_id)
+                        vgn, board_id)
         if not task:
             # ТС с указанными параметрами найден в ростере
             # но для этого ТС нет маршрутного задания
             resp_data = ""
             resp_code = 204
             app.logger.debug("  there is NO route task for requested vehicle (%s, %s)",
-                             vgn, board_id)
+                            vgn, board_id)
         else:
             # ТС с указанными параметрами найден в ростере
             # и для этого ТС найдено маршрутное задание
             resp_data = jsonify(task)
             resp_code = 200
             app.logger.debug("  there is one more route task for requested vehicle (%s, %s):\n  %s",
-                             vgn, board_id, str(task))
+                            vgn, board_id, str(task))
     else:
         # ТС с указанными параметрами нет в ростере
         resp_data = ""
         resp_code = 400
         app.logger.debug("  requested vehicle (%s, %s) was NOT found in roster",
-                         vgn, board_id)
+                        vgn, board_id)
 
     response = make_response(resp_data, resp_code, resp_header)
     return response
@@ -220,14 +272,14 @@ def get_cancel():
         reason_type = args.get("type")
     app.logger.debug("RECV /api/cancel")
     app.logger.debug("[VGN='%s'   boardID='%s'   type='%s']",
-                     vgn, board_id, reason_type)
+                    vgn, board_id, reason_type)
     found, _ = task_vehicle_in_roster(vgn, board_id, current_time)
     if found:
         app.logger.debug("  requested vehicle (%s, %s) was found in roster",
-                         vgn, board_id)
+                        vgn, board_id)
     else:
         app.logger.debug("  requested vehicle (%s, %s) was NOT found in roster",
-                         vgn, board_id)
+                        vgn, board_id)
 
     # для этого запроса не предусмотрено логики, только пишем в лог и всегда возвращаем код успеха
     response = make_response(resp_data, resp_code, resp_header)
@@ -267,18 +319,25 @@ def get_routeselected():
         direction = args.get("direction")
     app.logger.debug("RECV /api/routeselected")
     app.logger.debug("[VGN='%s'   boardID='%s'   flag='%s'   routeID='%s'   direction='%s']",
-                     vgn, board_id, flag, route_id, direction)
+                    vgn, board_id, flag, route_id, direction)
     found, _ = task_vehicle_in_roster(vgn, board_id, current_time)
     if found:
         app.logger.debug("  requested vehicle (%s, %s) was found in roster",
-                         vgn, board_id)
+                        vgn, board_id)
     else:
         app.logger.debug("  requested vehicle (%s, %s) was NOT found in roster",
-                         vgn, board_id)
+                        vgn, board_id)
 
     # для этого запроса не предусмотрено логики, только пишем в лог и всегда возвращаем код успеха
     response = make_response(resp_data, resp_code, resp_header)
     return response
+
+
+@app.route('/metrics')
+def metrics():
+    """Обработчик REST-API для ресурса `/metrics` для сбора Prometeus-метрик."""
+
+    return generate_latest()
 
 # ---------------------------------------------------------
 # запуск сервера

@@ -44,9 +44,8 @@ services:
       routetasker_db:
         condition: service_healthy
     environment:
-      - POSTGRES_PASSWORD=${ENV_POSTGRES_PASSWORD}
+      - DB_URI=postgresql://postgres:${ENV_POSTGRES_PASSWORD}@routetasker_db/postgres
       - DB_TABLE=${ENV_DB_TABLE}
-      - DB_HOST=routetasker_db
     networks:
       - route_tasker_network
     ports:

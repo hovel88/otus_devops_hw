@@ -1,2 +1,4 @@
 flask
 psycopg2
+opentelemetry-sdk==1.21.0
+opentelemetry-exporter-prometheus==1.12.0rc1
