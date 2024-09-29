@@ -22,7 +22,7 @@ verify-job:
   tags:
     - docker
   before_script:
-    - pip install pylint pytest flask psycopg2-binary --cache-dir deps_cache
+    - pip install pylint pytest flask psycopg2-binary opentelemetry-sdk opentelemetry-exporter-prometheus --cache-dir deps_cache
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
     - echo "LINT_RESULT_FILE='$LINT_RESULT_FILE'"
     - echo "UNIT_TEST_RESULT_FILE='$UNIT_TEST_RESULT_FILE'"
