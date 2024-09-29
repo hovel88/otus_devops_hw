@@ -1,5 +1,80 @@
 # lachugin_project
 
+## ДЗ 16: Kubernetes && Monitoring
+
+Использован тот же кластер Kubernetes, который был развернут в предыдущих ДЗ.
+
+Потребуется установить **helm** на мастер-ноде:
+
+```bash
+curl https://baltocdn.com/helm/signing.asc | gpg --dearmor | sudo tee /usr/share/keyrings/helm.gpg > /dev/null
+sudo apt-get install apt-transport-https --yes
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/helm.gpg] https://baltocdn.com/helm/stable/debian/ all main" | sudo tee /etc/apt/sources.list.d/helm-stable-debian.list
+sudo apt-get update
+sudo apt-get install -y helm
+```
+
+Создать неймспейс для работы системы мониторинга
+
+```bash
+kubectl create namespace monitoring
+```
+
+Добавить в Helm официальный репозиторий. Для установки Prometheus в кластер k8s, нам потребуется установить чарт **prometheus-community/kube-prometheus-stack** [тык](https://selectel.ru/blog/tutorials/monitoring-in-k8s-with-prometheus/).
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+helm search repo prometheus-community
+```
+
+Выполнить установку **kube-prometheus-stack** в кластер:
+
+```bash
+helm install kube-prom-stack prometheus-community/kube-prometheus-stack -n monitoring -f values.yaml
+NAME: kube-prom-stack
+LAST DEPLOYED: Sun Sep 29 17:08:01 2024
+NAMESPACE: monitoring
+STATUS: deployed
+REVISION: 1
+NOTES:
+kube-prometheus-stack has been installed. Check its status by running:
+  kubectl --namespace monitoring get pods -l "release=kube-prom-stack"
+
+Visit https://github.com/prometheus-operator/kube-prometheus for instructions on how to create & configure Alertmanager and Prometheus instances using the Operator.
+```
+
+Убедиться, что пакет установлен
+
+```bash
+kubectl -n monitoring get pods -l "release=kube-prom-stack"
+NAME                                                 READY   STATUS    RESTARTS   AGE
+kube-prom-stack-kube-prome-operator-668db7c-z8htx    1/1     Running   0          114s
+kube-prom-stack-kube-state-metrics-775bc5d9f-9t4pg   1/1     Running   0          114s
+kube-prom-stack-prometheus-node-exporter-5cxcb       1/1     Running   0          114s
+kube-prom-stack-prometheus-node-exporter-9blhl       1/1     Running   0          114s
+kube-prom-stack-prometheus-node-exporter-rd25b       1/1     Running   0          114s
+```
+
+Копируем на мастер-ноду файл Ingrss-объекта из файла `kubernetes/monitoring/01_kube-state-ingress.yaml` и применяем его:
+
+```bash
+kubectl apply -f 01_kube-state-ingress.yaml
+```
+
+По итогу создастся два Ingress правила, который маршрутизируют запросы:
+
+- по [адресу](http://grafana.51.250.41.0.nip.io) доступен графический интерфейс Grafana. Логинимся и смотрим на дашборды кластера
+
+```text
+login: admin
+password: prom-operator
+```
+
+- по [адресу](http://prometeus.51.250.41.0.nip.io) доступен графический интерфейс Prometeus. Входв него без логина и пароля.
+
+
+
 ## ДЗ 14: Kubernetes - fourth step
 
 Использован тот же кластер Kubernetes, который был развернут в ДЗ №11.
