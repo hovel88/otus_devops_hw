@@ -44,7 +44,9 @@ verify-src-job:
 
 verify-helm-job:
   stage: verify
-  image: alpine/helm:latest
+  image: 
+    name: alpine/helm:3.16.1
+    entrypoint: ["/bin/sh", "-c"]
   tags:
     - docker
   before_script:
