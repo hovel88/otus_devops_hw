@@ -25,6 +25,84 @@ Creating routetasker-service-chart
 yc iam create-token
 ```
 
+Далее, надо подключить кластер Kubernetes к GitLab. Для этого сначала через **kuber-agent** свяжем их вместе [тык](https://yandex.cloud/ru/docs/managed-kubernetes/operations/applications/gitlab-agent?utm_referrer=about%3Ablank)
+
+- в репозитории создаем пустой файл `.gitlab/agents/kuber-agent/config.yaml`
+- в интерфейсе GitLab на панели слева переходим в **Operate --> Kubernetes clusters**
+- нажимаем **Connect a cluster** и выбираем в списке **kuber-agent**
+- нажимаем на **Register**, далее сохраняем инструкции по установке Helm chart, которые предлагает GitLab
+- заходим на мастер-ноду кластера и применяем команды
+
+```bash
+helm repo add gitlab https://charts.gitlab.io
+helm repo update
+helm upgrade --install kuber-agent gitlab/gitlab-agent \
+    --namespace gitlab-agent-kuber-agent \
+    --create-namespace \
+    --set image.tag=v17.3.1 \
+    --set config.token=glagent-U66FwEdz2pzaF1ifsG8daB8pLggyZetop6c89zwLXtF-uM4WzQ \
+    --set config.kasAddress=ws://51.250.76.41/-/kubernetes-agent/
+
+"gitlab" has been added to your repositories
+Hang tight while we grab the latest from your chart repositories...
+...Successfully got an update from the "kubernetes-dashboard" chart repository
+...Successfully got an update from the "prometheus-community" chart repository
+...Successfully got an update from the "gitlab" chart repository
+Update Complete. ⎈Happy Helming!⎈
+Release "kuber-agent" does not exist. Installing it now.
+NAME: kuber-agent
+LAST DEPLOYED: Mon Sep 30 15:00:26 2024
+NAMESPACE: gitlab-agent-kuber-agent
+STATUS: deployed
+REVISION: 1
+TEST SUITE: None
+NOTES:
+Thank you for installing gitlab-agent.
+
+Your release is named kuber-agent.
+
+## Changelog
+
+### 1.17.0
+
+- The default replica count has been increased from `1` to `2` to allow a zero-downtime upgrade experience.
+  You may use `--set replicas=1` to restore the old default behavior.
+```
+
+- в интерфейсе GitLab через некоторое время **kuber-agent** отметится как `Connected`
+
+Далее развернем в кластере GitLab Runner, запускать автоматизированные сборки внутри кластера, и подключим его к GitLab [тык](https://yandex.cloud/ru/docs/managed-kubernetes/operations/applications/gitlab-runner)
+
+- в интерфейсе GitLab на панели слева в проекте переходим в **Settings** и выбераем пункт **CI/CD**
+- в блоке **Runners** нажимаем кнопку **New project runner** и создайте новый GitLab Runner (с тегом **kuber**)
+- сохраняем предложенные Url и Token
+- скопировать на мастер-ноду файл `kubernetes/gitlab_runner/values.yaml` (в файле настроен **gitlabUrl** и **runnerToken**, полученные в интерфесе GitLab)
+- заходим на мастер-ноду кластера и применяем команды
+
+```bash
+helm pull oci://cr.yandex/yc-marketplace/yandex-cloud/gitlab-org/gitlab-runner/chart/gitlab-runner \
+  --version 0.54.0-8 \
+  --untar && \
+helm install --namespace gitlab-ci-runner --create-namespace gitlab-runner -f values.yaml gitlab/gitlab-runner
+
+NAME: gitlab-runner
+LAST DEPLOYED: Mon Sep 30 15:47:02 2024
+NAMESPACE: gitlab-ci-runner
+STATUS: deployed
+REVISION: 1
+TEST SUITE: None
+NOTES:
+Your GitLab Runner should now be registered against the GitLab instance reachable at: "http://51.250.76.41"
+
+Runner namespace "gitlab-ci-runner" was found in runners.config template.
+```
+
+- в интерфейсе GitLab через некоторое время Runner с тегом **kuber** отметится как `Connected`
+
+Далее, добавим в `.gitlab-ci.yml` новый этап **deploy-helm-job** стадии **deploy**, в виде независимого этапа, продолжающегося после успешного выполнения сборки Helm чарта. На этом этапе происходит установка Helm чарта в кластер, в тестовом неймспейсе **test-namespace** с тестовым именем релиза **test-routetasker-service**.
+
+
+
 
 ## ДЗ 16: Kubernetes && Monitoring
 
