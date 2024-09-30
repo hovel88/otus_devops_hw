@@ -13,6 +13,7 @@ variables:
   HELM_LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/helm_lint.result
   ROUTE_TASKER_DB_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker_db.image_name
   ROUTE_TASKER_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.image_name
+  ROUTE_TASKER_HELM_CHART_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.helm_chart_name
 
 # --------------------------- verify --------------------------------
 
@@ -54,11 +55,11 @@ verify-helm-job:
     - echo "HELM_LINT_RESULT_FILE='$HELM_LINT_RESULT_FILE'"
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
+    - apk update && apk add gettext
     - echo "check by helm linter..."
     - SENSITIVE_DATA_FILE=/tmp/sensitive_data.yaml
-    - apk update && apk add gettext
-    - envsubst < ${CI_PROJECT_DIR}/kubernetes/helm-chart-routetasker-service/.env > ${SENSITIVE_DATA_FILE}
-    - helm lint ${CI_PROJECT_DIR}/kubernetes/helm-chart-routetasker-service/ --strict -f ${SENSITIVE_DATA_FILE} > ${HELM_LINT_RESULT_FILE}
+    - envsubst < ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/.env > ${SENSITIVE_DATA_FILE}
+    - helm lint ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/ --strict -f ${SENSITIVE_DATA_FILE} > ${HELM_LINT_RESULT_FILE}
   artifacts:
     paths:
       - ${HELM_LINT_RESULT_FILE}
@@ -109,6 +110,33 @@ build-src-job:
     - merge_requests
   when: manual
   needs: ["verify-src-job"]
+
+build-helm-job:
+  stage: build
+  allow_failure: true
+  image:
+    name: alpine/helm:3.16.1
+    entrypoint: ["/bin/sh", "-c"]
+  tags:
+    - docker
+  script:
+    - apk update && apk add gettext
+    - echo "login to helm registry ..."
+    - helm registry login cr.yandex -u iam -p ${TEMP_IAM_TOKEN}
+    - export IMAGE_TAG=$(date -u +"%Y%m%dT%H%M%S")
+    - echo "build 'routetasker-service-chart' helm package and push into '$CI_REGISTRY/routetasker-service-chart:$IMAGE_TAG' ..."
+    - helm package ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart --version ${IMAGE_TAG} 
+    - helm push routetasker-service-chart-${IMAGE_TAG}.tgz oci://${CI_REGISTRY}
+    - echo "${CI_REGISTRY}/routetasker-service-chart:${IMAGE_TAG}" > ${ROUTE_TASKER_HELM_CHART_NAME_FILE}
+  artifacts:
+    paths:
+      - ${ROUTE_TASKER_HELM_CHART_NAME_FILE}
+    expire_in: 1 week
+  only:
+    - main
+    - merge_requests
+  when: manual
+  needs: ["verify-helm-job"]
 
 # -------------------------------------------------------------------
 # --------------------------- deploy --------------------------------
