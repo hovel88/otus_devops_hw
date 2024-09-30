@@ -120,7 +120,6 @@ build-helm-job:
   tags:
     - docker
   script:
-    - apk update && apk add gettext
     - echo "login to helm registry ..."
     - helm registry login cr.yandex -u iam -p ${TEMP_IAM_TOKEN}
     - export IMAGE_TAG=0.$(date -u +"%Y%m%d").$(date -u +"%H%M%S")
@@ -142,7 +141,7 @@ build-helm-job:
 # --------------------------- deploy --------------------------------
 # -------------------------------------------------------------------
 
-deploy-job:
+deploy-src-job:
   stage: deploy
   allow_failure: true
   image: python:3.10-slim
@@ -176,3 +175,29 @@ deploy-job:
     - main
   when: manual
   needs: ["build-src-job"]
+
+deploy-helm-job:
+  stage: deploy
+  allow_failure: true
+  image:
+    name: alpine/helm:3.16.1
+    entrypoint: ["/bin/sh", "-c"]
+  tags:
+    - kuber
+  script:
+    - apk update && apk add gettext
+    - export ROUTE_TASKER_HELM_CHART_NAME=$(cat ${ROUTE_TASKER_HELM_CHART_NAME_FILE})
+    - echo "ROUTE_TASKER_HELM_CHART_NAME='$ROUTE_TASKER_HELM_CHART_NAME'"
+    - SENSITIVE_DATA_FILE=/tmp/sensitive_data.yaml
+    - envsubst < ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/.env > ${SENSITIVE_DATA_FILE}
+    - >-
+      helm upgrade --install
+      --namespace test-namespace
+      --create-namespace
+      test-routetasker-service ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/
+      -f ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/values.yaml
+      -f ${SENSITIVE_DATA_FILE}
+  only:
+    - main
+  when: manual
+  needs: ["build-helm-job"]
