@@ -1,0 +1,52 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: {{ .Release.Name }}-server-service
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: ""
+spec:
+  selector:
+    app: {{ .Release.Name }}-server
+  ports:
+  - protocol: TCP
+    port: {{ .Values.server.port }}
+
+---
+
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: {{ .Release.Name }}-server
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: ""
+spec:
+  replicas: {{ .Values.server.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-server
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-server
+    spec:
+      containers:
+        - name: {{ .Release.Name }}-server
+          image: {{ .Values.server.imageRegistryUrl }}/route-tasker:{{ .Values.server.tag }}
+          imagePullPolicy: {{ .Values.server.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.server.port }}
+          envFrom:
+            - secretRef:
+                name: {{ .Release.Name }}-secret
+          env:
+            - name: DB_URI
+              value: postgresql://postgres:$(db_password)@{{ .Release.Name }}-db-service/postgres
+            - name: DB_TABLE
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Release.Name }}-configmap
+                  key: db_table_name
+      imagePullSecrets:
+        - name: {{ .Values.registry.name }}-secret

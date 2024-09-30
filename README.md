@@ -1,5 +1,26 @@
 # lachugin_project
 
+## ДЗ 15: Kubernetes && GitLab CI/CD
+
+Сформируем каталог с файлами для Helm Chart нашего сервиса `kubernetes/helm-chart-routetasker-service/`. Для этого потребуется выполнить команду:
+
+```bash
+helm create routetasker-service-chart
+Creating routetasker-service-chart
+```
+
+В результате Helm сформирует заготовку. Перерабатываем заготовку, избавляемся от ненужных файлов.  
+Далее, нужно будет переместить в `kubernetes/helm-chart-routetasker-service/templates/` файлы из `kubernetes/deploy_app/` и немного их шаблонизировать.
+
+Необходимые параметры будут вынесены в файл `kubernetes/helm-chart-routetasker-service/values.yaml`.
+
+Далее, добавим в `.gitlab-ci.yml` новый этап **verify-helm-job** стадии **verify**, в котором будет запускаться Helm-линтер.  
+Сделаем все стадии запускаемыми только в ручном режиме, чтобы не нагенерировать кучу образов.  
+Также сделаем **verify-helm-job** началом новой цепочки, независимой от других, чтобы сборка образов из исходников не зависела от сборки Helm.
+
+
+
+
 ## ДЗ 16: Kubernetes && Monitoring
 
 Использован тот же кластер Kubernetes, который был развернут в предыдущих ДЗ.

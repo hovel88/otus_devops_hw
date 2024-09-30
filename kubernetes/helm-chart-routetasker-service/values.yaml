@@ -1,0 +1,33 @@
+# Default values for helm-chart-routetasker-service.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+namespace: routetasker
+
+claim:
+  accessModes: ReadWriteOnce
+  storageClassName: yc-network-hdd
+  capacity: 1Gi
+
+config:
+  dbTableName: route_tasks
+
+registry:
+  name: registry-yc
+
+db:
+  port: 5432
+  imageRegistryUrl: cr.yandex/crpdugj0tquhf6pqn9d6
+  tag: 20240929T191356
+  pullPolicy: IfNotPresent
+  replicaCount: 1
+
+server:
+  port: 5050
+  imageRegistryUrl: cr.yandex/crpdugj0tquhf6pqn9d6
+  tag: 20240929T191356
+  pullPolicy: IfNotPresent
+  replicaCount: 1
+
+ingress:
+  domain: 51.250.41.0.nip.io

@@ -1,0 +1,12 @@
+kind: PersistentVolumeClaim
+apiVersion: v1
+metadata:
+  name: {{ .Release.Name }}-db-claim
+  namespace: {{ .Values.namespace }}
+spec:
+  accessModes:
+    - {{ .Values.claim.accessModes }} # ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.claim.capacity }} # 1Gi
+  storageClassName: {{ .Values.claim.storageClassName }} # yc-network-hdd

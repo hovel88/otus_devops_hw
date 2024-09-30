@@ -8,14 +8,15 @@ cache:
     - deps_cache
 
 variables:
-  LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/lint.result
+  SRC_LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/src_lint.result
   UNIT_TEST_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/unit_test.result
+  HELM_LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/helm_lint.result
   ROUTE_TASKER_DB_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker_db.image_name
   ROUTE_TASKER_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.image_name
 
 # --------------------------- verify --------------------------------
 
-verify-job:
+verify-src-job:
   stage: verify
   allow_failure: true
   image: python:3.10-slim
@@ -24,26 +25,50 @@ verify-job:
   before_script:
     - pip install pylint pytest flask psycopg2-binary opentelemetry-sdk opentelemetry-exporter-prometheus --cache-dir deps_cache
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
-    - echo "LINT_RESULT_FILE='$LINT_RESULT_FILE'"
+    - echo "SRC_LINT_RESULT_FILE='$SRC_LINT_RESULT_FILE'"
     - echo "UNIT_TEST_RESULT_FILE='$UNIT_TEST_RESULT_FILE'"
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
-    - echo "check by linter..."
-    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/.pylintrc > ${LINT_RESULT_FILE}
+    - echo "check by py linter..."
+    - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/.pylintrc > ${SRC_LINT_RESULT_FILE}
     - echo "check by unit tests..."
     - pytest ${CI_PROJECT_DIR}/src/server/ > ${UNIT_TEST_RESULT_FILE}
   artifacts:
     paths:
-      - ${LINT_RESULT_FILE}
+      - ${SRC_LINT_RESULT_FILE}
       - ${UNIT_TEST_RESULT_FILE}
     expire_in: 1 week
   only:
     - main
     - merge_requests
 
-# --------------------------- build ---------------------------------
+verify-helm-job:
+  stage: verify
+  image: alpine/helm:latest
+  tags:
+    - docker
+  before_script:
+    - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
+    - echo "HELM_LINT_RESULT_FILE='$HELM_LINT_RESULT_FILE'"
+    - mkdir -p ${CI_PROJECT_DIR}/artifacts
+  script:
+    - echo "check by helm linter..."
+    - SENSITIVE_DATA_FILE=/tmp/sensitive_data.yaml
+    - envsubst < ${CI_PROJECT_DIR}/kubernetes/helm-chart-routetasker-service/.env > ${SENSITIVE_DATA_FILE}
+    - helm lint ${CI_PROJECT_DIR}/kubernetes/helm-chart-routetasker-service/ --strict -f ${SENSITIVE_DATA_FILE} > ${HELM_LINT_RESULT_FILE}
+  artifacts:
+    paths:
+      - ${HELM_LINT_RESULT_FILE}
+    expire_in: 1 week
+  only:
+    - main
+    - merge_requests
 
-build-job:
+# -------------------------------------------------------------------
+# --------------------------- build ---------------------------------
+# -------------------------------------------------------------------
+
+build-src-job:
   stage: build
   allow_failure: true
   image:
@@ -79,8 +104,12 @@ build-job:
   only:
     - main
     - merge_requests
+  when: manual
+  needs: ["verify-src-job"]
 
+# -------------------------------------------------------------------
 # --------------------------- deploy --------------------------------
+# -------------------------------------------------------------------
 
 deploy-job:
   stage: deploy
@@ -114,5 +143,5 @@ deploy-job:
     - ssh -o StrictHostKeyChecking=no user@${VM_ADDRESS} 'docker compose up -d'
   only:
     - main
-    - merge_requests
   when: manual
+  needs: ["build-src-job"]

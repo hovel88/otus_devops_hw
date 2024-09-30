@@ -1,0 +1,60 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: {{ .Release.Name }}-db-service
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: ""
+spec:
+  selector:
+    app: {{ .Release.Name }}-db
+  ports:
+    - protocol: TCP
+      port: {{ .Values.db.port }}
+
+---
+
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: {{ .Release.Name }}-db
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: ""
+spec:
+  replicas: {{ .Values.db.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-db
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-db
+    spec:
+      containers:
+        - name: {{ .Release.Name }}-db
+          image: {{ .Values.db.imageRegistryUrl }}/route-tasker-db:{{ .Values.db.tag }}
+          imagePullPolicy: {{ .Values.db.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.db.port }}
+          env:
+            - name: DB_TABLE
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Release.Name }}-configmap
+                  key: db_table_name
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-secret
+                  key: db_password
+          volumeMounts:
+            - name: {{ .Release.Name }}-db-volume
+              mountPath: /var/lib/postgresql/data
+              subPath: db
+      volumes:
+        - name: {{ .Release.Name }}-db-volume
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-db-claim
+      imagePullSecrets:
+        - name: {{ .Values.registry.name }}-secret
