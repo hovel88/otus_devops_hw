@@ -97,10 +97,135 @@ Your GitLab Runner should now be registered against the GitLab instance reachabl
 Runner namespace "gitlab-ci-runner" was found in runners.config template.
 ```
 
+- **ПРИМЕЧАНИЕ**: посл этого почему то ругается на  
+`Error: query: failed to query with labels: secrets is forbidden: User "system:serviceaccount:gitlab-ci-runner:default" cannot list resource "secrets" in API group "" in the namespace "test-namespace"`  
+это проиходит, потому что используется пользователь **default** и чтобы исправить разрешения его роли,  надо скопировать на мастер-ноду файл `kubernetes/gitlab_runner/fix-sa-forbidden.yaml` и применить его:
+
+```bash
+kubectl apply -f fix-sa-forbidden.yaml
+serviceaccount/gitlab-runner configured
+clusterrole.rbac.authorization.k8s.io/gitlab-runner created
+clusterrolebinding.rbac.authorization.k8s.io/gitlab-runner created
+```
+
 - в интерфейсе GitLab через некоторое время Runner с тегом **kuber** отметится как `Connected`
 
 Далее, добавим в `.gitlab-ci.yml` новый этап **deploy-helm-job** стадии **deploy**, в виде независимого этапа, продолжающегося после успешного выполнения сборки Helm чарта. На этом этапе происходит установка Helm чарта в кластер, в тестовом неймспейсе **test-namespace** с тестовым именем релиза **test-routetasker-service**.
 
+После успешного выполнения, можно зайти на мастер-ноду и проверить наличие развернутого набора объектов сервиса **test-routetasker-service** в отдельном неймспейте **test-namespace**
+
+```bash
+user@kuber-master-0:~$ kubectl get secrets -n test-namespace
+NAME                                             TYPE                             DATA   AGE
+registry-yc-secret                               kubernetes.io/dockerconfigjson   1      7m4s
+sh.helm.release.v1.test-routetasker-service.v1   helm.sh/release.v1               1      7m4s
+sh.helm.release.v1.test-routetasker-service.v2   helm.sh/release.v1               1      6m7s
+test-routetasker-service-secret                  Opaque                           1      7m4s
+test-routetasker-service-secret-key-wbsbr        Opaque                           1      5m38s
+
+user@kuber-master-0:~$ kubectl get configmaps -n test-namespace
+NAME                                 DATA   AGE
+kube-root-ca.crt                     1      34m
+test-routetasker-service-configmap   1      7m49s
+
+user@kuber-master-0:~$ kubectl get pv -n test-namespace
+NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM                                              STORAGECLASS     VOLUMEATTRIBUTESCLASS   REASON   AGE
+pvc-bbe895d2-5b50-43b1-8fb8-58d6fac4b4e0   1Gi        RWO            Delete           Bound    test-namespace/test-routetasker-service-db-claim   yc-network-hdd   <unset>                          7m41s
+
+user@kuber-master-0:~$ kubectl get pvc -n test-namespace
+NAME                                STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS     VOLUMEATTRIBUTESCLASS   AGE
+test-routetasker-service-db-claim   Bound    pvc-bbe895d2-5b50-43b1-8fb8-58d6fac4b4e0   1Gi        RWO            yc-network-hdd   <unset>                 9m6s
+
+user@kuber-master-0:~$ kubectl get ingress -n test-namespace
+NAME                               CLASS    HOSTS                                         ADDRESS   PORTS     AGE
+cm-acme-http-solver-cgtz8          <none>   test-routetasker-service.51.250.41.0.nip.io             80        7m50s
+test-routetasker-service-ingress   nginx    test-routetasker-service.51.250.41.0.nip.io             80, 443   8m32s
+
+user@kuber-master-0:~$ kubectl get deployments -n test-namespace
+NAME                              READY   UP-TO-DATE   AVAILABLE   AGE
+test-routetasker-service-db       1/1     1            1           10m
+test-routetasker-service-server   1/1     1            1           10m
+
+user@kuber-master-0:~$ kubectl get services -n test-namespace
+NAME                                      TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)          AGE
+cm-acme-http-solver-8589d                 NodePort    172.16.0.19    <none>        8089:32585/TCP   8m47s
+test-routetasker-service-db-service       ClusterIP   172.16.0.234   <none>        5432/TCP         10m
+test-routetasker-service-server-service   ClusterIP   172.16.0.226   <none>        5050/TCP         10m
+
+user@kuber-master-0:~$ kubectl get pods -n test-namespace
+NAME                                               READY   STATUS    RESTARTS      AGE
+cm-acme-http-solver-g767b                          1/1     Running   0             9m16s
+test-routetasker-service-db-85c4dcf9fc-vl69f       1/1     Running   0             10m
+test-routetasker-service-server-58945d4fc6-jrdwx   1/1     Running   4 (10m ago)   10m
+
+
+user@kuber-master-0:~$ kubectl describe pods routetasker-db-565588794c-v922w  -n test-namespace
+Name:             test-routetasker-service-db-85c4dcf9fc-vl69f
+Namespace:        test-namespace
+Priority:         0
+Service Account:  default
+Node:             kuber-worker-2/10.20.30.102
+Start Time:       Mon, 30 Sep 2024 17:50:23 +0000
+Labels:           app=test-routetasker-service-db
+                  pod-template-hash=85c4dcf9fc
+Annotations:      cni.projectcalico.org/containerID: faa316de099e871059d77f242e922fcd1cd92c21be62b7153b82307f958c2a30
+                  cni.projectcalico.org/podIP: 192.168.164.252/32
+                  cni.projectcalico.org/podIPs: 192.168.164.252/32
+Status:           Running
+IP:               192.168.164.252
+IPs:
+  IP:           192.168.164.252
+Controlled By:  ReplicaSet/test-routetasker-service-db-85c4dcf9fc
+Containers:
+  test-routetasker-service-db:
+    Container ID:   containerd://4ad54ad0a55dfca2135739401d2f7bee89927e2b125e067e5b02f849a0f321af
+    Image:          cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20240929T191356
+    Image ID:       cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db@sha256:69dc3ea025b4df160498692a013df0f6271401bf4a0f90211be401c6e61f9916
+    Port:           5432/TCP
+    Host Port:      0/TCP
+    State:          Running
+      Started:      Mon, 30 Sep 2024 17:51:03 +0000
+    Ready:          True
+    Restart Count:  0
+    Environment:
+      DB_TABLE:           <set to the key 'db_table_name' of config map 'test-routetasker-service-configmap'>  Optional: false
+      POSTGRES_PASSWORD:  <set to the key 'db_password' in secret 'test-routetasker-service-secret'>           Optional: false
+    Mounts:
+      /var/lib/postgresql/data from test-routetasker-service-db-volume (rw,path="db")
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-vhhvx (ro)
+Conditions:
+  Type                        Status
+  PodReadyToStartContainers   True 
+  Initialized                 True 
+  Ready                       True 
+  ContainersReady             True 
+  PodScheduled                True 
+Volumes:
+  test-routetasker-service-db-volume:
+    Type:       PersistentVolumeClaim (a reference to a PersistentVolumeClaim in the same namespace)
+    ClaimName:  test-routetasker-service-db-claim
+    ReadOnly:   false
+  kube-api-access-vhhvx:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+    ConfigMapName:           kube-root-ca.crt
+    ConfigMapOptional:       <nil>
+    DownwardAPI:             true
+QoS Class:                   BestEffort
+Node-Selectors:              <none>
+Tolerations:                 node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                             node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+Events:
+  Type     Reason                  Age                From                     Message
+  ----     ------                  ----               ----                     -------
+  Normal   Scheduled               10m                default-scheduler        Successfully assigned test-namespace/test-routetasker-service-db-85c4dcf9fc-vl69f to kuber-worker-2
+  Warning  FailedAttachVolume      10m (x6 over 10m)  attachdetach-controller  AttachVolume.Attach failed for volume "pvc-bbe895d2-5b50-43b1-8fb8-58d6fac4b4e0" : persistentvolume "pvc-bbe895d2-5b50-43b1-8fb8-58d6fac4b4e0" not found
+  Normal   SuccessfulAttachVolume  10m                attachdetach-controller  AttachVolume.Attach succeeded for volume "pvc-bbe895d2-5b50-43b1-8fb8-58d6fac4b4e0"
+  Normal   Pulling                 10m                kubelet                  Pulling image "cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20240929T191356"
+  Normal   Pulled                  10m                kubelet                  Successfully pulled image "cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20240929T191356" in 1.255s (1.255s including waiting). Image size: 96883883 bytes.
+  Normal   Created                 10m                kubelet                  Created container test-routetasker-service-db
+  Normal   Started                 10m                kubelet                  Started container test-routetasker-service-db
+```
 
 
 
