@@ -11,6 +11,7 @@ variables:
   SRC_LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/src_lint.result
   UNIT_TEST_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/unit_test.result
   HELM_LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/helm_lint.result
+  HELM_ENV_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/helm_env.result
   ROUTE_TASKER_DB_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker_db.image_name
   ROUTE_TASKER_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.image_name
   ROUTE_TASKER_HELM_CHART_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.helm_chart_name
@@ -57,12 +58,12 @@ verify-helm-job:
   script:
     - apk update && apk add gettext
     - echo "check by helm linter..."
-    - SENSITIVE_DATA_FILE=/tmp/sensitive_data.yaml
-    - envsubst < ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/.env > ${SENSITIVE_DATA_FILE}
-    - helm lint ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/ --strict -f ${SENSITIVE_DATA_FILE} > ${HELM_LINT_RESULT_FILE}
+    - envsubst < ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/.env > ${HELM_ENV_RESULT_FILE}
+    - helm lint ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/ --strict -f ${HELM_ENV_RESULT_FILE} > ${HELM_LINT_RESULT_FILE}
   artifacts:
     paths:
       - ${HELM_LINT_RESULT_FILE}
+      - ${HELM_ENV_RESULT_FILE}
     expire_in: 1 week
   only:
     - main
@@ -185,18 +186,16 @@ deploy-helm-job:
   tags:
     - kuber
   script:
-    - apk update && apk add gettext
+    - export SENSITIVE_DATA=$(cat ${HELM_ENV_RESULT_FILE})
     - export ROUTE_TASKER_HELM_CHART_NAME=$(cat ${ROUTE_TASKER_HELM_CHART_NAME_FILE})
     - echo "ROUTE_TASKER_HELM_CHART_NAME='$ROUTE_TASKER_HELM_CHART_NAME'"
-    - SENSITIVE_DATA_FILE=/tmp/sensitive_data.yaml
-    - envsubst < ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/.env > ${SENSITIVE_DATA_FILE}
     - >-
       helm upgrade --install
       --namespace test-namespace
       --create-namespace
       test-routetasker-service ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/
       -f ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/values.yaml
-      -f ${SENSITIVE_DATA_FILE}
+      -f ${SENSITIVE_DATA}
   only:
     - main
   when: manual
