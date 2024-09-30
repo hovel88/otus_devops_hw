@@ -132,6 +132,7 @@ build-helm-job:
   artifacts:
     paths:
       - ${ROUTE_TASKER_HELM_CHART_NAME_FILE}
+      - ${HELM_ENV_RESULT_FILE}
     expire_in: 1 week
   only:
     - main
