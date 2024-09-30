@@ -123,7 +123,7 @@ build-helm-job:
     - apk update && apk add gettext
     - echo "login to helm registry ..."
     - helm registry login cr.yandex -u iam -p ${TEMP_IAM_TOKEN}
-    - export IMAGE_TAG=0.1.$(date -u +"%Y%m%dT%H%M%S")
+    - export IMAGE_TAG=0.$(date -u +"%Y%m%d").$(date -u +"%H%M%S")
     - echo "build 'routetasker-service-chart' helm package and push into '$CI_REGISTRY/routetasker-service-chart:$IMAGE_TAG' ..."
     - helm package ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart --version ${IMAGE_TAG} 
     - helm push routetasker-service-chart-${IMAGE_TAG}.tgz oci://${CI_REGISTRY}
