@@ -54,6 +54,7 @@ verify-helm-job:
   before_script:
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
     - echo "HELM_LINT_RESULT_FILE='$HELM_LINT_RESULT_FILE'"
+    - echo "HELM_ENV_RESULT_FILE='$HELM_LINT_RESULT_FILE'"
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
     - apk update && apk add gettext
@@ -186,16 +187,18 @@ deploy-helm-job:
   tags:
     - kuber
   script:
-    - export SENSITIVE_DATA=$(cat ${HELM_ENV_RESULT_FILE})
     - export ROUTE_TASKER_HELM_CHART_NAME=$(cat ${ROUTE_TASKER_HELM_CHART_NAME_FILE})
     - echo "ROUTE_TASKER_HELM_CHART_NAME='$ROUTE_TASKER_HELM_CHART_NAME'"
+    - export SENSITIVE_DATA_FILE=/tmp/values.yaml
+    - cp "$HELM_ENV_RESULT_FILE" "$SENSITIVE_DATA_FILE"
+    - echo "copy '$HELM_ENV_RESULT_FILE' to '$SENSITIVE_DATA_FILE' ..."
     - >-
       helm upgrade --install
       --namespace test-namespace
       --create-namespace
       test-routetasker-service ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/
       -f ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart/values.yaml
-      -f ${SENSITIVE_DATA}
+      -f ${SENSITIVE_DATA_FILE}
   only:
     - main
   when: manual
