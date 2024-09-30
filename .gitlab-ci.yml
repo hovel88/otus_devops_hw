@@ -56,6 +56,7 @@ verify-helm-job:
   script:
     - echo "check by helm linter..."
     - SENSITIVE_DATA_FILE=/tmp/sensitive_data.yaml
+    - apk update && apk add gettext
     - envsubst < ${CI_PROJECT_DIR}/kubernetes/helm-chart-routetasker-service/.env > ${SENSITIVE_DATA_FILE}
     - helm lint ${CI_PROJECT_DIR}/kubernetes/helm-chart-routetasker-service/ --strict -f ${SENSITIVE_DATA_FILE} > ${HELM_LINT_RESULT_FILE}
   artifacts:
