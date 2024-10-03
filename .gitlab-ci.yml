@@ -85,7 +85,6 @@ verify-terraform-job:
   tags:
     - docker
   script:
-    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - echo "YC_TOKEN='$YC_TOKEN'
     - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
     - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
@@ -94,6 +93,7 @@ verify-terraform-job:
     - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
     - echo "change working dir to '$TF_ROOT/'"
     - cd ${TF_ROOT}
+    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - gitlab-terraform init -reconfigure -backend-config="access_key=$ACCESS_KEY" -backend-config="secret_key=$SECRET_KEY"
     - gitlab-terraform validate
   only:
@@ -178,7 +178,6 @@ build-terraform-job:
   tags:
     - docker
   script:
-    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - echo "YC_TOKEN='$YC_TOKEN'
     - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
     - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
@@ -187,6 +186,7 @@ build-terraform-job:
     - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
     - echo "change working dir to '$TF_ROOT/'"
     - cd ${TF_ROOT}
+    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - gitlab-terraform plan -var-file="terraform.tfvars"
     - gitlab-terraform plan-json -var-file="terraform.tfvars"
   artifacts: 
@@ -274,7 +274,6 @@ deploy-terraform-job:
   tags:
     - docker
   script:
-    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - echo "YC_TOKEN='$YC_TOKEN'
     - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
     - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
@@ -283,6 +282,7 @@ deploy-terraform-job:
     - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
     - echo "change working dir to '$TF_ROOT/'"
     - cd ${TF_ROOT}
+    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - gitlab-terraform apply -var-file="terraform.tfvars"
   dependencies:
     - build-terraform-job
@@ -302,7 +302,6 @@ clear-terraform-job:
   tags:
     - docker
   script:
-    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - echo "YC_TOKEN='$YC_TOKEN'
     - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
     - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
@@ -311,6 +310,7 @@ clear-terraform-job:
     - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
     - echo "change working dir to '$TF_ROOT/'"
     - cd ${TF_ROOT}
+    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - gitlab-terraform destroy
   dependencies:
     - build-terraform-job
