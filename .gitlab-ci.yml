@@ -286,7 +286,7 @@ deploy-terraform-job:
     - cd ${TF_ROOT}
     - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
     - cat ${TERRAFORM_TFVARS_FILE} > ./terraform.tfvars
-    - gitlab-terraform apply -var-file="terraform.tfvars"
+    - gitlab-terraform apply
   dependencies:
     - build-terraform-job
   only:
