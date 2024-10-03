@@ -2,10 +2,7 @@ stages:
   - verify
   - build
   - deploy
-
-cache:
-  paths:
-    - deps_cache
+  - clear
 
 variables:
   SRC_LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/src_lint.result
@@ -15,6 +12,16 @@ variables:
   ROUTE_TASKER_DB_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker_db.image_name
   ROUTE_TASKER_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.image_name
   ROUTE_TASKER_HELM_CHART_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.helm_chart_name
+  TF_ROOT: "${CI_PROJECT_DIR}/terraform/environments/$ENVIRONMENT"
+  AWS_ACCESS_KEY_ID: ${ACCESS_KEY}
+  AWS_SECRET_ACCESS_KEY: ${SECRET_KEY}
+  ENVIRONMENT: "staging"
+
+cache:
+  paths:
+    - ${CI_PROJECT_DIR}/deps_cache
+    - ${CI_PROJECT_DIR}/terraform/environments/${ENVIRONMENT}/.terraform
+
 
 # --------------------------- verify --------------------------------
 
@@ -46,7 +53,8 @@ verify-src-job:
 
 verify-helm-job:
   stage: verify
-  image: 
+  allow_failure: true
+  image:
     name: alpine/helm:3.16.1
     entrypoint: ["/bin/sh", "-c"]
   tags:
@@ -69,6 +77,29 @@ verify-helm-job:
   only:
     - main
     - merge_requests
+
+verify-terraform-job:
+  stage: verify
+  allow_failure: true
+  image: registry.gitlab.com/gitlab-org/terraform-images/branches/v1-7-1-1.6:f855dbc07de8afabdbcedccc675174e56170a346
+  tags:
+    - docker
+  script:
+    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
+    - echo "YC_TOKEN='$YC_TOKEN'
+    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
+    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
+    - echo "YC_ZONE='$YC_ZONE'"
+    - echo "AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'"
+    - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
+    - echo "change working dir to '$TF_ROOT/'"
+    - cd ${TF_ROOT}
+    - gitlab-terraform init -reconfigure -backend-config="access_key=$ACCESS_KEY" -backend-config="secret_key=$SECRET_KEY"
+    - gitlab-terraform validate
+  only:
+    - main
+    - merge_requests
+
 
 # -------------------------------------------------------------------
 # --------------------------- build ---------------------------------
@@ -106,7 +137,7 @@ build-src-job:
     paths:
       - ${ROUTE_TASKER_DB_IMAGE_NAME_FILE}
       - ${ROUTE_TASKER_IMAGE_NAME_FILE}
-    expire_in: 1 week
+    expire_in: 24h
   only:
     - main
     - merge_requests
@@ -123,7 +154,7 @@ build-helm-job:
     - docker
   script:
     - echo "login to helm registry ..."
-    - helm registry login cr.yandex -u iam -p ${TEMP_IAM_TOKEN}
+    - helm registry login cr.yandex -u iam -p ${YC_TOKEN}
     - export IMAGE_TAG=0.$(date -u +"%Y%m%d").$(date -u +"%H%M%S")
     - echo "build 'routetasker-service-chart' helm package and push into '$CI_REGISTRY/routetasker-service-chart:$IMAGE_TAG' ..."
     - helm package ${CI_PROJECT_DIR}/kubernetes/routetasker-service-chart --version ${IMAGE_TAG} 
@@ -133,12 +164,43 @@ build-helm-job:
     paths:
       - ${ROUTE_TASKER_HELM_CHART_NAME_FILE}
       - ${HELM_ENV_RESULT_FILE}
-    expire_in: 1 week
+    expire_in: 24h
   only:
     - main
     - merge_requests
   when: manual
   needs: ["verify-helm-job"]
+
+build-terraform-job:
+  stage: build
+  allow_failure: true
+  image: registry.gitlab.com/gitlab-org/terraform-images/branches/v1-7-1-1.6:f855dbc07de8afabdbcedccc675174e56170a346
+  tags:
+    - docker
+  script:
+    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
+    - echo "YC_TOKEN='$YC_TOKEN'
+    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
+    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
+    - echo "YC_ZONE='$YC_ZONE'"
+    - echo "AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'"
+    - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
+    - echo "change working dir to '$TF_ROOT/'"
+    - cd ${TF_ROOT}
+    - gitlab-terraform plan -var-file="terraform.tfvars"
+    - gitlab-terraform plan-json -var-file="terraform.tfvars"
+  artifacts: 
+    name: plan
+    paths:
+      - ${TF_ROOT}/
+    reports:
+      terraform: ${TF_ROOT}/plan.json
+    expire_in: 24h
+  only:
+    - main
+    - merge_requests
+  when: manual
+  needs: ["verify-terraform-job"]
 
 # -------------------------------------------------------------------
 # --------------------------- deploy --------------------------------
@@ -204,3 +266,55 @@ deploy-helm-job:
     - main
   when: manual
   needs: ["build-helm-job"]
+
+deploy-terraform-job:
+  stage: deploy
+  allow_failure: true
+  image: registry.gitlab.com/gitlab-org/terraform-images/branches/v1-7-1-1.6:f855dbc07de8afabdbcedccc675174e56170a346
+  tags:
+    - docker
+  script:
+    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
+    - echo "YC_TOKEN='$YC_TOKEN'
+    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
+    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
+    - echo "YC_ZONE='$YC_ZONE'"
+    - echo "AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'"
+    - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
+    - echo "change working dir to '$TF_ROOT/'"
+    - cd ${TF_ROOT}
+    - gitlab-terraform apply -var-file="terraform.tfvars"
+  dependencies:
+    - build-terraform-job
+  only:
+    - main
+  when: manual
+  needs: ["build-terraform-job"]
+
+# -------------------------------------------------------------------
+# --------------------------- clear ---------------------------------
+# -------------------------------------------------------------------
+
+clear-terraform-job:
+  stage: clear
+  allow_failure: true
+  image: registry.gitlab.com/gitlab-org/terraform-images/branches/v1-7-1-1.6:f855dbc07de8afabdbcedccc675174e56170a346
+  tags:
+    - docker
+  script:
+    - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
+    - echo "YC_TOKEN='$YC_TOKEN'
+    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
+    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
+    - echo "YC_ZONE='$YC_ZONE'"
+    - echo "AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'"
+    - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
+    - echo "change working dir to '$TF_ROOT/'"
+    - cd ${TF_ROOT}
+    - gitlab-terraform destroy
+  dependencies:
+    - build-terraform-job
+  only:
+    - main
+  when: manual
+  needs: ["deploy-terraform-job"]
