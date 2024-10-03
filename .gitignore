@@ -13,6 +13,9 @@ __pycache__/
 *.tfvars.json
 .terraform.lock.hcl
 
+terraform-acc-key.json
+terraform-acc-static-access-key.json
+
 /src/db/volume_data/*
 */cmd_result
 *.pub
