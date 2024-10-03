@@ -94,6 +94,7 @@ verify-terraform-job:
     - echo "change working dir to '$TF_ROOT/'"
     - cd ${TF_ROOT}
     - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
+    - cat ${TERRAFORM_TFVARS_FILE} > ./terraform.tfvars
     - gitlab-terraform init -reconfigure -backend-config="access_key=$ACCESS_KEY" -backend-config="secret_key=$SECRET_KEY"
     - gitlab-terraform validate
   only:
@@ -187,6 +188,7 @@ build-terraform-job:
     - echo "change working dir to '$TF_ROOT/'"
     - cd ${TF_ROOT}
     - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
+    - cat ${TERRAFORM_TFVARS_FILE} > ./terraform.tfvars
     - gitlab-terraform plan -var-file="terraform.tfvars"
     - gitlab-terraform plan-json -var-file="terraform.tfvars"
   artifacts: 
@@ -283,6 +285,7 @@ deploy-terraform-job:
     - echo "change working dir to '$TF_ROOT/'"
     - cd ${TF_ROOT}
     - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
+    - cat ${TERRAFORM_TFVARS_FILE} > ./terraform.tfvars
     - gitlab-terraform apply -var-file="terraform.tfvars"
   dependencies:
     - build-terraform-job
@@ -311,6 +314,7 @@ clear-terraform-job:
     - echo "change working dir to '$TF_ROOT/'"
     - cd ${TF_ROOT}
     - cat ${TERRAFORM_RC_FILE} >> ~/.terraformrc
+    - cat ${TERRAFORM_TFVARS_FILE} > ./terraform.tfvars
     - gitlab-terraform destroy
   dependencies:
     - build-terraform-job
