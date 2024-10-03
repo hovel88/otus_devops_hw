@@ -317,4 +317,4 @@ clear-terraform-job:
   only:
     - main
   when: manual
-  needs: ["deploy-terraform-job"]
+  needs: ["build-terraform-job", "deploy-terraform-job"]
