@@ -85,9 +85,9 @@ verify-terraform-job:
   tags:
     - docker
   script:
-    - echo "YC_TOKEN='$YC_TOKEN'
-    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
-    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
+    - echo "YC_TOKEN='$YC_TOKEN'"
+    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'"
+    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'"
     - echo "YC_ZONE='$YC_ZONE'"
     - echo "AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'"
     - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
@@ -178,9 +178,9 @@ build-terraform-job:
   tags:
     - docker
   script:
-    - echo "YC_TOKEN='$YC_TOKEN'
-    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
-    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
+    - echo "YC_TOKEN='$YC_TOKEN'"
+    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'"
+    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'"
     - echo "YC_ZONE='$YC_ZONE'"
     - echo "AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'"
     - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
@@ -274,9 +274,9 @@ deploy-terraform-job:
   tags:
     - docker
   script:
-    - echo "YC_TOKEN='$YC_TOKEN'
-    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
-    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
+    - echo "YC_TOKEN='$YC_TOKEN'"
+    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'"
+    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'"
     - echo "YC_ZONE='$YC_ZONE'"
     - echo "AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'"
     - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
@@ -302,9 +302,9 @@ clear-terraform-job:
   tags:
     - docker
   script:
-    - echo "YC_TOKEN='$YC_TOKEN'
-    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'
-    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'
+    - echo "YC_TOKEN='$YC_TOKEN'"
+    - echo "YC_CLOUD_ID='$YC_CLOUD_ID'"
+    - echo "YC_FOLDER_ID='$YC_FOLDER_ID'"
     - echo "YC_ZONE='$YC_ZONE'"
     - echo "AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'"
     - echo "AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'"
