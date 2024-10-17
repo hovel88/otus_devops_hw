@@ -1,0 +1,13 @@
+---
+- hosts: monitoring
+  become: true
+  pre_tasks:
+    - import_tasks: pre_apt_update.yml
+    - import_tasks: pre_create_users.yml
+  post_tasks:
+    - import_tasks: post_run.yml
+  tasks:
+    - import_tasks: mon_prometheus.yml
+    - import_tasks: mon_alertmanager.yml
+    - import_tasks: mon_node_exporter.yml
+    - import_tasks: mon_grafana.yml

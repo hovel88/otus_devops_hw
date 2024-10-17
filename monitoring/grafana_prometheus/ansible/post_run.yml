@@ -1,0 +1,51 @@
+---
+
+- name: Copy config files to '/etc/prometheus/' on host
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '/etc/prometheus/'
+    owner: prometheus
+    group: prometheus
+    mode: '0664'
+    remote_src: no
+  loop:
+    - './files/rules.yml'
+    - './files/prometheus.yml'
+
+
+
+- name: Copy '*.service' files to '/etc/systemd/system/' on host
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '/etc/systemd/system/'
+    remote_src: no
+  loop:
+    - './files/prometheus.service'
+    - './files/node_exporter.service'
+    - './files/alertmanager.service'
+
+
+
+- name: Start prometheus
+  ansible.builtin.service:
+    name: prometheus
+    state: started
+    enabled: yes
+
+- name: Start node_exporter
+  ansible.builtin.service:
+    name: node_exporter
+    state: started
+    enabled: yes
+
+- name: Start alertmanager
+  ansible.builtin.service:
+    name: alertmanager
+    state: started
+    enabled: yes
+
+- name: Start grafana-server
+  ansible.builtin.service:
+    name: grafana-server
+    state: started
+    enabled: yes

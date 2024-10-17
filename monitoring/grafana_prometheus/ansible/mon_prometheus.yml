@@ -1,0 +1,63 @@
+---
+
+#
+# Формируем специальные каталоги для службы prometheus
+#
+
+- name: Create directories for prometheus
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0755'
+    owner: prometheus
+    group: prometheus
+    recurse: yes
+  loop:
+    - '/etc/prometheus'
+    - '/var/lib/prometheus'
+
+#
+# Скачиваем и распаковываем Prometheus
+#
+
+- name: Create '/tmp/prometheus_package' directory
+  ansible.builtin.file:
+    path: '/tmp/prometheus_package'
+    state: directory
+    mode: '0755'
+
+- name: Download Prometheus '*.tar.gz'
+  ansible.builtin.shell:
+    chdir: '/tmp/'
+    cmd: 'wget https://github.com/prometheus/prometheus/releases/download/v2.44.0/prometheus-2.44.0.linux-amd64.tar.gz'
+    creates: '/tmp/prometheus-2.44.0.linux-amd64.tar.gz'
+
+- name: Extract Prometheus '*.tar.gz' to '/tmp/prometheus_package'
+  ansible.builtin.unarchive:
+    src: '/tmp/prometheus-2.44.0.linux-amd64.tar.gz'
+    dest: '/tmp/prometheus_package'
+    remote_src: yes
+    creates: '/tmp/prometheus_package/prometheus-2.44.0.linux-amd64'
+
+- name: Copy Prometheus libraries to '/etc/prometheus/'
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '/etc/prometheus/'
+    owner: prometheus
+    group: prometheus
+    remote_src: yes
+  loop:
+    - '/tmp/prometheus_package/prometheus-2.44.0.linux-amd64/consoles'
+    - '/tmp/prometheus_package/prometheus-2.44.0.linux-amd64/console_libraries'
+
+- name: Copy Prometheus binaries to '/usr/local/bin/'
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '/usr/local/bin/'
+    mode: '0755'
+    owner: prometheus
+    group: prometheus
+    remote_src: yes
+  loop:
+    - '/tmp/prometheus_package/prometheus-2.44.0.linux-amd64/prometheus'
+    - '/tmp/prometheus_package/prometheus-2.44.0.linux-amd64/promtool'

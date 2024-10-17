@@ -1,0 +1,46 @@
+---
+
+- name: Ensure group 'prometheus' exists
+  ansible.builtin.group:
+    name: prometheus
+    state: present
+
+- name: Ensure group 'nodeusr' exists
+  ansible.builtin.group:
+    name: nodeusr
+    state: present
+
+- name: Ensure group 'alertmanager' exists
+  ansible.builtin.group:
+    name: alertmanager
+    state: present
+
+
+
+- name: Add the user 'prometheus', the group 'prometheus'
+  ansible.builtin.user:
+    name: prometheus
+    group: prometheus
+    groups: users
+    append: yes
+    create_home: no
+    shell: /bin/false
+
+- name: Add the user 'nodeusr', the group 'nodeusr'
+  ansible.builtin.user:
+    name: nodeusr
+    group: nodeusr
+    groups: users
+    append: yes
+    create_home: no
+    shell: /bin/false
+
+- name: Add the user 'alertmanager', the group 'alertmanager'
+  ansible.builtin.user:
+    name: alertmanager
+    group: alertmanager
+    groups: users
+    append: yes
+    create_home: no
+    shell: /bin/false
+    home: '/var/lib/alertmanager'

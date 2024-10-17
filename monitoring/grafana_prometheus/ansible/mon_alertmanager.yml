@@ -1,0 +1,70 @@
+---
+
+#
+# Формируем специальные каталоги для Alert Manager
+#
+
+- name: Create directories for Alert Manager
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0755'
+    owner: alertmanager
+    group: alertmanager
+    recurse: yes
+  loop:
+    - '/etc/alertmanager'
+    - '/var/lib/alertmanager'
+    - '/var/lib/prometheus/alertmanager'
+
+- name: Create defaults for Alert Manager
+  ansible.builtin.copy:
+    src: './files/alertmanager.default'
+    dest: '/etc/default/alertmanager'
+    owner: alertmanager
+    group: alertmanager
+    remote_src: no
+
+#
+# Скачиваем и распаковываем Alert Manager
+#
+
+- name: Create '/tmp/alertmanager_package' directory
+  ansible.builtin.file:
+    path: '/tmp/alertmanager_package'
+    state: directory
+    mode: '0755'
+
+- name: Download Alert Manager '*.tar.gz'
+  ansible.builtin.shell:
+    chdir: '/tmp/'
+    cmd: 'wget https://github.com/prometheus/alertmanager/releases/download/v0.25.0/alertmanager-0.25.0.linux-amd64.tar.gz'
+    creates: '/tmp/alertmanager-0.25.0.linux-amd64.tar.gz'
+
+- name: Extract Alert Manager '*.tar.gz' to '/tmp/alertmanager_package'
+  ansible.builtin.unarchive:
+    src: '/tmp/alertmanager-0.25.0.linux-amd64.tar.gz'
+    dest: '/tmp/alertmanager_package'
+    remote_src: yes
+    creates: '/tmp/alertmanager_package/alertmanager-0.25.0.linux-amd64'
+
+- name: Copy Alert Manager config to '/etc/alertmanager/'
+  ansible.builtin.copy:
+    src: '/tmp/alertmanager_package/alertmanager-0.25.0.linux-amd64/alertmanager.yml'
+    dest: '/etc/alertmanager/'
+    mode: '0644'
+    owner: alertmanager
+    group: alertmanager
+    remote_src: yes
+
+- name: Copy Alert Manager binaries to '/usr/local/bin/'
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '/usr/local/bin/'
+    mode: '0755'
+    owner: alertmanager
+    group: alertmanager
+    remote_src: yes
+  loop:
+    - '/tmp/alertmanager_package/alertmanager-0.25.0.linux-amd64/amtool'
+    - '/tmp/alertmanager_package/alertmanager-0.25.0.linux-amd64/alertmanager'

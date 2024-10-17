@@ -1,0 +1,35 @@
+---
+
+#
+# Скачиваем и распаковываем Node Exporter
+#
+
+- name: Create '/tmp/node_exporter_package' directory
+  ansible.builtin.file:
+    path: '/tmp/node_exporter_package'
+    state: directory
+    mode: '0755'
+
+- name: Download Node Exporter '*.tar.gz'
+  ansible.builtin.shell:
+    chdir: '/tmp/'
+    cmd: 'wget https://github.com/prometheus/node_exporter/releases/download/v1.5.0/node_exporter-1.5.0.linux-amd64.tar.gz'
+    creates: '/tmp/node_exporter-1.5.0.linux-amd64.tar.gz'
+
+- name: Extract Node Exporter '*.tar.gz' to '/tmp/node_exporter_package'
+  ansible.builtin.unarchive:
+    src: '/tmp/node_exporter-1.5.0.linux-amd64.tar.gz'
+    dest: '/tmp/node_exporter_package'
+    remote_src: yes
+    creates: '/tmp/node_exporter_package/node_exporter-1.5.0.linux-amd64'
+
+- name: Copy Node Exporter binaries to '/usr/local/bin/'
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '/usr/local/bin/'
+    mode: '0755'
+    owner: nodeusr
+    group: nodeusr
+    remote_src: yes
+  loop:
+    - '/tmp/node_exporter_package/node_exporter-1.5.0.linux-amd64/node_exporter'
