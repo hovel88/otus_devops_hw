@@ -1,5 +1,55 @@
 # lachugin_project
 
+## ДЗ 20: Ansible #1
+
+В инфраструктуре Yandex Cloud создана ВМ (в нашем случае, IP 89.169.134.243). С ней будем экспериментировать далее, знакомясь с IaaC через Ansible.
+
+Чтобы воспользоваться таской для запуска **docker compose**, нужно обновить плагины
+
+```bash
+ansible-galaxy collection install community.docker
+ansible-galaxy collection list
+```
+
+В каталоге `ansible/hw20` располагаются файлы:
+
+- `ansible.cfg` - хранит конфигурацию ansible
+- `ansible.log` - файл лога выполнения ansible
+- `hosts.ini` - файл инвентаря со списком ВМ для настройки
+- `main.yml` - основной playbook-файл для запуска настройки
+- `ansible-playbook.sh` - скрипт для запуска ansible, предварительно загружает переменные окружения из `./files/.env`
+
+Для запуска плейбука с настройкой в каталоге запустить скрипт командой:
+
+```bash
+ansible-playbook.sh main.yml
+```
+
+После запуска Ansible у нас будет установленная и настроенная на указанной инфраструктуре система Docker, которая стянет с Yandex Container Registry требуемые образы контейнеров и развернет их.
+
+Получаем следующее:
+
+```text
+PLAY RECAP ******************************************************************************************************************
+test_1                     : ok=17   changed=11   unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+Проверить, что всё запущено, можно отправив REST запрос и получив ответ
+
+```bash
+$ curl -X GET -i "http://89.169.134.243:5050/api/routetask?VGN=1000&boardID=777777777"
+HTTP/1.1 200 OK
+Server: Werkzeug/3.0.4 Python/3.10.15
+Date: Fri, 18 Oct 2024 13:31:05 GMT
+Content-Type: application/json
+Content-Length: 122
+Connection: close
+
+{"order_number":11,"route_dir":1,"route_id":"1","table_number":104,"trip_id":"1","trip_number":12,"trip_short_name":"00"}
+```
+
+
+
 ## ДЗ 23: Grafana + Prometheus
 
 В каталоге `monitoring/grafana_prometheus/terraform/` располагаются файлы:

@@ -1,0 +1,120 @@
+---
+- hosts: test
+  gather_facts: true
+  tasks:
+    - name: Update apt cache
+      become: true
+      ansible.builtin.apt:
+        update_cache: yes
+
+    - name: Install packages needed for script
+      become: true
+      ansible.builtin.apt:
+        name: '{{ item }}'
+        state: present
+      loop:
+        - ca-certificates
+        - curl
+
+    - name: Create directory for GPG-key
+      become: true
+      ansible.builtin.file:
+        path: '/etc/apt/keyrings'
+        state: directory
+        mode: '0755'
+
+    - name: Download Docker GPG-key
+      become: true
+      ansible.builtin.shell:
+        cmd: 'curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc'
+        creates: '/etc/apt/keyrings/docker.asc'
+
+    - name: Change mode of GPG-key
+      become: true
+      ansible.builtin.file:
+        path: '/etc/apt/keyrings/docker.asc'
+        state: file
+        mode: 'a+r'
+
+    - name: Add Docker GPG-key to APT repository source directories
+      become: true
+      ansible.builtin.shell:
+        cmd: >
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu
+          $(. /etc/os-release && echo "$VERSION_CODENAME") stable" |
+          tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+    - name: Update apt cache again
+      become: true
+      ansible.builtin.apt:
+        update_cache: yes
+
+    - name: Install Docker packages with GPG-key
+      become: true
+      ansible.builtin.apt:
+        name: '{{ item }}'
+        state: present
+      loop:
+        - docker-ce
+        - docker-ce-cli
+        - containerd.io
+        - docker-buildx-plugin
+        - docker-compose-plugin
+
+    - name: Ensure group 'docker' exists
+      become: true
+      ansible.builtin.group:
+        name: docker
+        state: present
+
+    - name: Add the user 'user', the group 'docker'
+      become: true
+      ansible.builtin.user:
+        name: user
+        groups: docker
+        append: yes
+        create_home: no
+
+    - name: Reset ssh connection to allow user changes to affect 'current login user'
+      ansible.builtin.meta: reset_connection
+
+    - name: Create directory '~/.docker'
+      ansible.builtin.file:
+        path: '~/.docker'
+        state: directory
+        mode: '0700'
+
+    - name: Create '~/.docker/config.json' file on target host
+      ansible.builtin.shell:
+        cmd: >
+          echo "{\"auths\":{\"{{ lookup("env", "ENV_REGISTRY") }}\":{\"auth\":\"{{ lookup("env", "ENV_REGISTRY_KEY") }}\"}}}"
+          > ~/.docker/config.json
+        creates: '~/.docker/config.json'
+
+    - name: Create '~/.env' file on target host
+      ansible.builtin.shell:
+        cmd: >
+          echo "
+          \nENV_POSTGRES_PASSWORD={{ lookup("env", "ENV_POSTGRES_PASSWORD") }}
+          \nENV_DB_TABLE={{ lookup("env", "ENV_DB_TABLE") }}
+          \nENV_ROUTETASKER_DB_IMAGE={{ lookup("env", "ENV_ROUTETASKER_DB_IMAGE") }}
+          \nENV_ROUTETASKER_IMAGE={{ lookup("env", "ENV_ROUTETASKER_IMAGE") }}
+          \n"
+          > ~/.env
+        creates: '~/.env'
+
+    - name: Copy 'compose.yml' file to target host
+      ansible.builtin.copy:
+        src: './files/compose.yml'
+        dest: '~/compose.yml'
+        remote_src: no
+
+    - name: Start services
+      community.docker.docker_compose_v2:
+        state: present
+        project_src: '~'
+      register: output
+
+    - name: Show results
+      ansible.builtin.debug:
+        var: output
