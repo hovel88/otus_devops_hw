@@ -1,0 +1,44 @@
+---
+
+- name: reload systemctl
+  become: true
+  ansible.builtin.command: systemctl daemon-reload
+
+
+
+- name: enable docker
+  become: true
+  ansible.builtin.command: systemctl enable --now docker
+
+- name: enable containerd
+  become: true
+  ansible.builtin.command: systemctl enable --now containerd
+
+- name: enable kubelet
+  become: true
+  ansible.builtin.command: systemctl enable --now kubelet
+
+
+
+- name: restart docker
+  become: true
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+    enabled: yes
+
+- name: restart containerd
+  become: true
+  ansible.builtin.service:
+    name: containerd
+    state: restarted
+    enabled: yes
+
+- name: restart kubelet
+  become: true
+  ansible.builtin.service:
+    name: kubelet
+    state: restarted
+    enabled: yes
+
+...

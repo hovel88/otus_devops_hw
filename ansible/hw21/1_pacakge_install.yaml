@@ -1,0 +1,303 @@
+---
+
+- name: Packages install
+  hosts: cluster
+  remote_user: user
+  become: yes
+  become_method: sudo
+  become_user: root
+  gather_facts: no
+  connection: ssh
+
+  handlers:
+    - import_tasks: handlers.yaml
+
+  tasks:
+    - name: Make the Swap inactive
+      ansible.builtin.command: swapoff -a
+
+    - name: Remove Swap entry from '/etc/fstab'
+      ansible.builtin.lineinfile:
+        dest: '/etc/fstab'
+        regexp: swap
+        state: absent
+
+    - name: Create a empty file for containerd module
+      ansible.builtin.copy:
+        dest: '/etc/modules-load.d/containerd.conf'
+        content: ""
+        force: no
+
+    - name: Configure kernel modules for containerd
+      ansible.builtin.blockinfile:
+        path: '/etc/modules-load.d/containerd.conf'
+        block: |
+          overlay
+          br_netfilter
+
+    - name: Apply modprobe
+      ansible.builtin.command: modprobe br_netfilter overlay
+
+    - name: Create a empty file for kubernetes sysctl params
+      ansible.builtin.copy:
+        dest: '/etc/sysctl.d/99-kubernetes-cri.conf'
+        content: ""
+        force: no
+
+    - name: Configure sysctl params for Kubernetes to enable the IPv6 settings
+      ansible.builtin.lineinfile:
+        path: '/etc/sysctl.d/99-kubernetes-cri.conf'
+        line: "{{ item }}"
+      with_items:
+        - 'net.bridge.bridge-nf-call-iptables  = 1'
+        - 'net.bridge.bridge-nf-call-ip6tables = 1'
+        - 'net.ipv4.ip_forward                 = 1'
+
+    - name: Apply sysctl params without reboot
+      ansible.builtin.command: sysctl --system
+
+    - name: Apply sysctl to enable IPv6 settings
+      ansible.builtin.command: sysctl net.bridge.bridge-nf-call-iptables net.bridge.bridge-nf-call-ip6tables net.ipv4.ip_forward
+
+    - name: Update Apt cache
+      ansible.builtin.apt:
+        update_cache: yes
+
+    - name: Install packages needed for script
+      ansible.builtin.apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - gnupg-agent
+          - gpg
+          - vim
+          - software-properties-common
+        state: present
+
+    - name: Create directory for GPG keys
+      ansible.builtin.file:
+        path: '/etc/apt/keyrings'
+        state: directory
+        mode: '0755'
+
+
+
+# - name: Prepare Docker
+#   hosts: cluster
+#   remote_user: user
+#   become: yes
+#   become_method: sudo
+#   become_user: root
+#   gather_facts: no
+#   connection: ssh
+
+#   handlers:
+#     - import_tasks: handlers.yaml
+
+#   tasks:
+#     - name: Add Docker official GPG key
+#       ansible.builtin.shell:
+#         cmd: 'curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc'
+#         creates: '/etc/apt/keyrings/docker.asc'
+
+#     - name: Change mode of Docker official GPG key
+#       ansible.builtin.file:
+#         path: '/etc/apt/keyrings/docker.asc'
+#         state: file
+#         mode: 'a+r'
+
+#     - name: Add Docker repository
+#       ansible.builtin.shell:
+#         cmd: >
+#           echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" |
+#           tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+#     - name: Update Apt cache again
+#       ansible.builtin.apt:
+#         update_cache: yes
+
+#     - name: Install Docker Engine
+#       ansible.builtin.apt:
+#         name:
+#           - docker-ce
+#           - docker-ce-cli
+#           - containerd.io
+#         state: present
+#       notify:
+#         - reload systemctl
+#         - enable docker
+#         - restart docker
+
+
+
+- name: Prepare Containerd
+  hosts: cluster
+  remote_user: user
+  become: yes
+  become_method: sudo
+  become_user: root
+  gather_facts: no
+  connection: ssh
+
+  handlers:
+    - import_tasks: handlers.yaml
+
+  tasks:
+    - name: Add Docker official GPG key
+      ansible.builtin.shell:
+        cmd: 'curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc'
+        creates: '/etc/apt/keyrings/docker.asc'
+
+    - name: Change mode of Docker official GPG key
+      ansible.builtin.file:
+        path: '/etc/apt/keyrings/docker.asc'
+        state: file
+        mode: 'a+r'
+
+    - name: Add Docker repository
+      ansible.builtin.shell:
+        cmd: >
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" |
+          tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+    - name: Update Apt cache again
+      ansible.builtin.apt:
+        update_cache: yes
+
+    - name: Install Containerd
+      ansible.builtin.apt:
+        name:
+          - containerd.io
+        state: present
+
+    - name: Create '/etc/containerd'
+      ansible.builtin.file:
+        path: '/etc/containerd'
+        state: directory
+
+    - name: Configure Containerd
+      ansible.builtin.shell:
+        cmd: '/usr/bin/containerd config default > /etc/containerd/config.toml'
+      notify:
+        - reload systemctl
+        - enable containerd
+        - restart containerd
+
+
+
+- name: Prepare Kubernetes
+  hosts: cluster
+  remote_user: user
+  become: yes
+  become_method: sudo
+  become_user: root
+  gather_facts: no
+  connection: ssh
+
+  handlers:
+    - import_tasks: handlers.yaml
+
+  tasks:
+    - name: Add Kubernetes official GPG key
+      ansible.builtin.shell:
+        cmd: >
+          curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.31/deb/Release.key |
+          gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+        creates: '/etc/apt/keyrings/kubernetes-apt-keyring.gpg'
+
+    - name: Change mode of Kubernetes GPG key
+      ansible.builtin.file:
+        path: '/etc/apt/keyrings/kubernetes-apt-keyring.gpg'
+        state: file
+        mode: 'a+r'
+
+    - name: Add Kubernetes repository
+      ansible.builtin.shell:
+        cmd: >
+          echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.31/deb/ /" |
+          tee /etc/apt/sources.list.d/kubernetes.list > /dev/null
+
+    - name: Update Apt cache again
+      ansible.builtin.apt:
+        update_cache: yes
+
+    - name: Install Kubernetes
+      ansible.builtin.apt:
+        name:
+          - kubeadm
+          - kubectl
+          - kubelet
+        state: present
+
+    - name: Update cgroups driver
+      ansible.builtin.copy:
+        dest: '/etc/default/kubelet'
+        content: "KUBELET_EXTRA_ARGS=--cgroup-driver=cgroupfs"
+        force: yes
+      notify:
+        - reload systemctl
+        - enable kubelet
+        - restart kubelet
+
+
+
+- name: Prepare Helm
+  hosts: masters
+  remote_user: user
+  become: yes
+  become_method: sudo
+  become_user: root
+  gather_facts: no
+  connection: ssh
+
+  tasks:
+    - name: Add Helm official GPG key
+      ansible.builtin.shell:
+        cmd: >
+          curl -fsSL https://baltocdn.com/helm/signing.asc |
+          gpg --dearmor -o /etc/apt/keyrings/helm.gpg
+        creates: '/etc/apt/keyrings/helm.gpg'
+
+    - name: Change mode of Helm GPG key
+      ansible.builtin.file:
+        path: '/etc/apt/keyrings/helm.gpg'
+        state: file
+        mode: 'a+r'
+
+    - name: Add Helm repository
+      ansible.builtin.shell:
+        cmd: >
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/helm.gpg] https://baltocdn.com/helm/stable/debian/ all main" |
+          tee /etc/apt/sources.list.d/helm-stable-debian.list > /dev/null
+
+    - name: Update Apt cache again
+      ansible.builtin.apt:
+        update_cache: yes
+
+    - name: Install Helm
+      ansible.builtin.apt:
+        name:
+          - helm
+        state: present
+
+
+
+- name: Refresh nodes
+  hosts: cluster
+  remote_user: user
+  become: yes
+  become_method: sudo
+  become_user: root
+  gather_facts: no
+  connection: ssh
+
+  tasks:
+    - name: Reboot all the kubernetes nodes
+      ansible.builtin.reboot:
+        post_reboot_delay: 10
+        reboot_timeout: 600
+        connect_timeout: 60
+        test_command: uptime
+
+...

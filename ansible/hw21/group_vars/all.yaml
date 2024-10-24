@@ -1,0 +1,10 @@
+# Kubernetes
+service_cidr: "172.16.0.0/24"
+pod_cidr: "192.168.0.0/16"
+
+cni_network_driver: calico
+
+ingress_nginx_service_node_port_http: 32080
+ingress_nginx_service_node_port_https: 32443
+
+network_load_balancer_ip: "{{ hostvars[groups['loadbalancer'][0]]['ansible_default_ipv4'].address | default(groups['loadbalancer'][0]) }}"

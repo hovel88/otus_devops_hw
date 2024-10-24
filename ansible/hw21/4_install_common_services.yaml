@@ -1,0 +1,106 @@
+---
+
+- name: Install common services
+  hosts: masters
+  remote_user: user
+  become: yes
+  become_method: sudo
+  become_user: root
+  gather_facts: no
+  connection: ssh
+
+  tasks:
+    - name: Add Kubernetes-Dashboard repository
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: helm repo add kubernetes-dashboard https://kubernetes.github.io/dashboard/ --force-update
+
+    - name: Install Kubernetes-Dashboard
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: helm upgrade --install kubernetes-dashboard kubernetes-dashboard/kubernetes-dashboard -n kubernetes-dashboard --create-namespace
+
+    - pause: seconds=10
+
+    - name: Add Ingress-Nginx repository
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx --force-update
+
+    - name: Install Ingress-Nginx Controller
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx -n ingress-nginx --create-namespace --set controller.service.nodePorts.http={{ ingress_nginx_service_node_port_http }} --set controller.service.nodePorts.https={{ ingress_nginx_service_node_port_https }}
+
+    - pause: seconds=10
+
+    - name: Copy Cert-Issuer manifest
+      ansible.builtin.copy:
+        src: './files/cert-issuer/cert-issuer.yaml'
+        dest: '/home/{{ ansible_user }}/manifests/cert-issuer.yaml'
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0644'
+        remote_src: false
+
+    - name: Install Cert-Issuer manifest
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: kubectl apply -f ~/manifests/cert-issuer.yaml
+
+    - pause: seconds=10
+
+    - name: Copy Kubernetes-Dashboard adminuser
+      ansible.builtin.copy:
+        src: './files/dashboard/dashboard-adminuser.yaml'
+        dest: '/home/{{ ansible_user }}/manifests/dashboard-adminuser.yaml'
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0644'
+        remote_src: false
+
+    - name: Install Kubernetes-Dashboard adminuser manifest
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: kubectl apply -f ~/manifests/dashboard-adminuser.yaml
+
+    - pause: seconds=10
+
+    - name: Copy Kubernetes-Dashboard ingress
+      ansible.builtin.template:
+        src: './templates/dashboard/dashboard-ingress.yaml.j2'
+        dest: '/home/{{ ansible_user }}/manifests/dashboard-ingress.yaml'
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0644'
+
+    - name: Install Kubernetes-Dashboard ingress manifest
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: kubectl apply -f ~/manifests/dashboard-ingress.yaml
+
+    - pause: seconds=10
+
+    - name: Get the token for Kubernetes-Dashboard
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.shell: kubectl get secret admin-user -n kubernetes-dashboard -o jsonpath={'.data.token'} | base64 -d | sudo tee /tmp/kubernetes-dashboard-admin-user-secret ; sudo cat /tmp/kubernetes-dashboard-admin-user-secret
+      register: kubernetes_dashboard_admin_user
+
+    - debug:
+        msg: '{{ kubernetes_dashboard_admin_user.stdout }}'
+
+    - name: Copy token for Kubernetes-Dashboard to local file
+      become: false
+      local_action: copy content="{{ kubernetes_dashboard_admin_user.stdout_lines[0] }}" dest="/tmp/kubernetes_dashboard_admin_user" mode=0777
+
+    - pause: seconds=10
+...

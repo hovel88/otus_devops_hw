@@ -1,0 +1,32 @@
+[loadbalancer]
+${nlb_wan_addr}
+
+[bastion]
+${bastion_name} ansible_host=${bastion_wan_addr}
+
+
+
+[masters]
+${master_0_name} ansible_host=${master_0_ip}
+
+[masters:vars]
+ansible_user=user
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ProxyCommand="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 22 -W %h:%p -q bastion@${bastion_wan_addr}"'
+
+[workers]
+${worker_1_name} ansible_host=${worker_1_ip}
+${worker_2_name} ansible_host=${worker_2_ip}
+
+[workers:vars]
+ansible_user=user
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ProxyCommand="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 22 -W %h:%p -q bastion@${bastion_wan_addr}"'
+
+
+
+[cluster:children]
+masters
+workers
+
+[${env}:children]
+masters
+workers
