@@ -1,5 +1,267 @@
 # lachugin_project
 
+## ДЗ 21: Ansible #2
+
+#### 1) Применение dynamic inventory в Ansible
+
+Добавлен каталог `ansible/terraform`. В нем генерируется инфраструктура:
+
+- выделяется статический IP адрес (для сетевого балансировщика)
+- сеть и подсеть
+- группа безопасности с правилами
+
+| Тип | Протокол | Диапазон портов | Тип источника | Источник | Описание |
+|---|---|---|---|---|---|
+| **IN** | TCP | 30000-32767 | CIDR | 0.0.0.0/0 | входящий трафик к сервисам |
+| **IN** | TCP | 22 | CIDR | 0.0.0.0/0 | подключение по SSH |
+| **IN** | TCP | 0-65535 | Проверка состояния балансировщика |  | сетевой балансировщик нагрузки |
+| **IN** | Any | 0-65535 | Группа безопасности | Self | служебный трафик между мастером и узлами |
+| **IN** | Any | 0-65535 | CIDR | 192.168.0.0/16 | трафик между pods |
+| **IN** | Any | 0-65535 | CIDR | 172.16.0.0/24 | трафик между services |
+| **OUT** | Any | 0-65535 | CIDR | 0.0.0.0/0 | весь исходящий трафик |
+
+- ВМ бастиона (динамический WAN IP адрес)
+- ВМ мастера 1 кластера Kubernetes (LAN IP адрес 10.20.30.40)
+- ВМ воркера 1 кластера Kubernetes (LAN IP адрес 10.20.30.101)
+- ВМ воркера 2 кластера Kubernetes (LAN IP адрес 10.20.30.102)
+- DNS с записью с именем кластера (нужно будет при инициализации кластера Kubernetes)
+
+  - тип DNS `внутренний`
+  - сеть `kuber-network`
+  - тип записи `А`
+  - IP адрес `10.20.30.40`
+
+- сетевой балансировщик, со статическим WAN IP адресом, который проверяет жизнеспособность воркера 1 и воркера 2 кластера по портам 80 и 443
+
+По итогу развертывания инфраструктуры Terraform создает динамический инвентарь - файл в каталоге `ansible/dynamic-inventory/`, который будет называться или **production** или **staging**.
+
+Структура файла находится в темплейте `ansible/dynamic-inventory.tmpl`. Формируется инвентарь следующего вида:
+
+```ini
+[loadbalancer]
+158.160.48.158
+
+[bastion]
+production-bastion-host ansible_host=84.252.129.182
+
+
+
+[masters]
+production-kuber-master-1 ansible_host=10.20.30.40
+
+[masters:vars]
+ansible_user=user
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ProxyCommand="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 22 -W %h:%p -q bastion@84.252.129.182"'
+
+[workers]
+production-kuber-worker-1 ansible_host=10.20.30.101
+production-kuber-worker-2 ansible_host=10.20.30.102
+
+[workers:vars]
+ansible_user=user
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ProxyCommand="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 22 -W %h:%p -q bastion@84.252.129.182"'
+
+
+
+[cluster:children]
+masters
+workers
+
+[production:children]
+masters
+workers
+```
+
+Достигается это за счет следующего кода в файле `ansible/terraform/infra/infrastructure.tf`:
+
+```hcl
+resource "local_file" "hosts_ini" {
+    filename = "../../../dynamic-inventory/${var.env}"
+    content  = templatefile("../../../dynamic-inventory.tmpl",
+        {
+            env              = "${var.env}"
+            nlb_wan_addr     = "${module.nlb_public_ip.address}"
+            bastion_name     = "${module.bastion_host.name}"
+            bastion_wan_addr = "${module.bastion_host.nat_ip_address}"
+            master_0_name    = "${module.kuber_master_1.name}"
+            master_0_ip      = "${module.kuber_master_1.ip_address}"
+            worker_1_name    = "${module.kuber_worker_1.name}"
+            worker_1_ip      = "${module.kuber_worker_1.ip_address}"
+            worker_2_name    = "${module.kuber_worker_2.name}"
+            worker_2_ip      = "${module.kuber_worker_2.ip_address}"
+        }
+    )
+}
+```
+
+#### 2) Добавить возможность деплоя различных компонентов на разные окружение (staging/production)
+
+В части разворачивания инфраструктуры Terraform - это достигается запуском соответствующего окружения (различаются конфигурацией ВМ):
+
+- `ansible/terraform/environments/production`
+- `ansible/terraform/environments/staging`
+
+Ansible скрипты расположены в каталоге `ansible/hw21`. При запуске, он будет использовать динамический инвентарь, соответственно под разные окружение (**staging**/**production**). Чтобы выбирать тип окружения, команду надо запускать с указанием лимита:
+
+```bash
+ansible-playbook -l production <playbook.yaml>
+
+ansible-playbook -l staging <playbook.yaml>
+```
+
+#### 3) Применение handler в Ansible
+
+В процессе конфигурирования, Ansible будет устанавливать службы для развертывания кластера Kubernetes. В процессе, он будет вызывать обработчики для перезапуска, включения служб **containerd** и **kubelet**, обработчик обновления **systemctl daemon-reload**.
+
+#### 4) Применение template в Ansible
+
+В процессе конфигурирования, Ansible будет копировать на ВМ как готовые файлы (зачастую это yaml-файлы манифестов для Kubernetes) из каталога `ansible/hw21/files`.
+
+Но также, потребуется перенести на ВМ файлы, которые нужно модифицировать в зависимости от значения WAN IP адреса сетевого балансировщика, развернутого в Yandex Cloud. Нужно будет подставить этот IP в манифесты для Ingress. Такие файлы Ansible будет брать из каталога `ansible/hw21/templates`. Например, чтобы получить запись URL вида `routetasker.{{ network_load_balancer_ip }}.nip.io`.
+
+#### 5) Применение Vault в Ansible
+
+В процессе разворачивания кластера Kubernetes, чтобы БД приложения могло делать **PersistentVolumeClaim** на выделение постоянного хранилища в Yandex Cloud, потребуется установить CSI драйвер от Yandex. А вместе с ним, нужно создать секрет для сервисного аккаунта, чтобы служба могла программно выделять себе ресурсы.
+
+Это хорошее место, чтобы использовать Ansible-Vault.
+
+Ранее был создан сервисный аккаунт **lachugin-otus-kubernetes-acc** с ролью `editor` для работы из Kubernetes. Для нового сервисного аккаунта получаем авторизованный ключ в формате JSON и помещаем его в файл `sa-key.json`:
+
+```bash
+yc iam key create -o sa-key.json --service-account-id <kuber-sa-id> --folder-id <folder-id> --format json
+```
+
+Чтобы не хранить этот файл в открытом виде, зашифруем его через Ansible-Vault. Зашифрованный файл располагается в `ansible/hw21/files/kuber-sa-key/sa-key.json`. Команда для шифрования файла:
+
+```bash
+ansible-vault encrypt sa-key.json
+```
+
+В процессе, Ansible-Vault спросит супер секретный пароль. Далее, этот файл с зашифрованными чувствительными данными можно поместить на ВМ с помощью задачи:
+
+```yaml
+    - name: Upload Yandex service account key file
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.copy:
+        src: './files/kuber-sa-key/sa-key.json'
+        dest: '/tmp/'
+        decrypt: yes
+        mode: '0600'
+        remote_src: false
+```
+
+Тут важен параметр **decrypt: yes**. Чтобы Ansible после копирования на ВМ расшифровал этот файл, кроме параметра **decrypt: yes**, нужно будет передать команде дополнительный параметр с файлом. где хранится важный пароль или с инструкцией, чтобы Ansible запросил ввод пароля.
+
+```bash
+ansible-playbook -l production --vault-password-file ansible-vault.txt <playbook.yaml>
+
+ansible-playbook -l production --ask-vault-pass <playbook.yaml>
+```
+
+#### 6) Что делают скрипты Ansible
+
+Написано 4 файла со скриптами:
+
+- `ansible/hw21/1_pacakge_install.yaml`
+тут производится установка Helm,
+настройка системы (важные действия для работу кластера!),
+установка необходимых служебных пакетов,
+установка службы containerd,
+установка kubeadm + kubelet, + kubectl
+
+- `ansible/hw21/2_cluster_init.yaml`
+тут инициализируется кластер (kubeadm init),
+формируется конфиг Kubernetes (.kube/config),
+устанавливается драйвер calico,
+ставится Cert-Manager Controller
+также, получается команда с токеном для подключения воркеров (kubeadm token create --print-join-command)
+
+- `ansible/hw21/3_join_worker.yaml`
+тут производится непосредственно подключение воркеров к кластеру, применяя команду с токеном, полученную ранее.
+теперь кластер связан!
+
+- `ansible/hw21/4_install_common_services.yaml`
+тут в кластер ставится Ingress-Nginx Controller
+ставится Cert-Issuer
+ставится Kubernetes-Dashboard
+ставится Kubernetes-Dashboard adminuser
+ставится Kubernetes-Dashboard ingress
+устанавливается Yandex CSI драйвер
+создается серкет для сервисного аккаунта, чтобы Yandex CSI драйвер работал
+ставятся манифесты для разворачивания приложения
+
+Разворачивание происходит в несколько этапов:
+
+- в каталоге `ansible/terraform/environments/production`
+
+  - добавить в переменные окружения аутентификационные данные, это позволит не использовать provider "yandex" {} в коде:
+  затем запуск Terraform
+
+```bash
+yc config profile activate terraform-acc
+export YC_TOKEN=$(yc iam create-token)
+export YC_CLOUD_ID=$(yc config get cloud-id)
+export YC_FOLDER_ID=$(yc config get folder-id)
+export YC_ZONE="ru-central1-a"
+
+
+terraform init
+terraform validate
+terraform plan -var-file="terraform.tfvars"
+terraform apply -var-file="terraform.tfvars"
+
+
+...
+Apply complete! Resources: 16 added, 0 changed, 0 destroyed.
+```
+
+- в каталоге `ansible/hw21` запустить плейбуки:
+
+```bash
+ansible-playbook -l production 1_pacakge_install.yaml
+ansible-playbook -l production 2_cluster_init.yaml
+ansible-playbook -l production 3_join_worker.yaml
+ansible-playbook -l production --vault-password-file ansible-vault.txt 4_install_common_services.yaml
+```
+
+По окончании, если всё пройдет без ошибок, проверить работоспособность сервиса можно выполнив REST-запрос и получив ответ:
+
+```bash
+$ curl -i "https://routetasker.158.160.48.158.nip.io/api/routetask?VGN=1000&boardID=777777777"
+HTTP/2 200 
+date: Fri, 25 Oct 2024 12:58:52 GMT
+content-type: application/json
+content-length: 122
+strict-transport-security: max-age=31536000; includeSubDomains
+
+{"order_number":11,"route_dir":1,"route_id":"1","table_number":104,"trip_id":"1","trip_number":12,"trip_short_name":"00"}
+```
+
+Также можно зайти на ВМ мастер-ноды и проверить, что сервисы запущены:
+
+```bash
+user@kuber-master-1:~$ kubectl get all -n routetasker
+NAME                                      READY   STATUS    RESTARTS      AGE
+pod/routetasker-db-74dcbd44fc-c4kq8       1/1     Running   0             80s
+pod/routetasker-server-55774c77d8-rgkc8   1/1     Running   3 (38s ago)   79s
+
+NAME                                 TYPE        CLUSTER-IP    EXTERNAL-IP   PORT(S)    AGE
+service/routetasker-db-service       ClusterIP   172.16.0.52   <none>        5432/TCP   89s
+service/routetasker-server-service   ClusterIP   172.16.0.50   <none>        5050/TCP   86s
+
+NAME                                 READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/routetasker-db       1/1     1            1           89s
+deployment.apps/routetasker-server   1/1     1            1           87s
+
+NAME                                            DESIRED   CURRENT   READY   AGE
+replicaset.apps/routetasker-db-74dcbd44fc       1         1         1       88s
+replicaset.apps/routetasker-server-55774c77d8   1         1         1       87s
+```
+
+
+
 ## ДЗ 20: Ansible #1
 
 В инфраструктуре Yandex Cloud создана ВМ (в нашем случае, IP 89.169.134.243). С ней будем экспериментировать далее, знакомясь с IaaC через Ansible.
