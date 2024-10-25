@@ -88,6 +88,118 @@
 
     - pause: seconds=10
 
+    - name: Upload Yandex service account key file
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.copy:
+        src: './files/kuber-sa-key/sa-key.json'
+        dest: '/tmp/'
+        decrypt: yes
+        mode: '0600'
+        remote_src: false
+
+    - name: Create Yandex CSI secret from service account key file
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.shell: kubectl create secret generic yc-csi-sa-key --from-file=/tmp/sa-key.json -n kube-system
+
+    - pause: seconds=10
+
+    - name: Create directory for 'yc-csi-driver' manifest
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.file:
+        path: '/home/{{ ansible_user }}/manifests/yc-csi-driver'
+        state: directory
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0755'
+
+    - name: Copy 'yc-csi-driver' manifest
+      ansible.builtin.copy:
+        src: './files/yc-csi-driver/{{ item }}'
+        dest: '/home/{{ ansible_user }}/manifests/yc-csi-driver/'
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0644'
+        remote_src: false
+      loop:
+        - 'yc-csi-configmap.yaml'
+        - 'controller.yaml'
+        - 'driver.yaml'
+        - 'node.yaml'
+        - 'rbac.yaml'
+        - 'storage-class.yaml'
+
+    - name: Install 'yc-csi-driver' manifest
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: kubectl apply -f ~/manifests/yc-csi-driver/{{ item }}
+      loop:
+        - 'yc-csi-configmap.yaml'
+        - 'controller.yaml'
+        - 'driver.yaml'
+        - 'node.yaml'
+        - 'rbac.yaml'
+        - 'storage-class.yaml'
+
+    - pause: seconds=10
+
+    - name: Create directory for 'app' manifest
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.file:
+        path: '/home/{{ ansible_user }}/manifests/app'
+        state: directory
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0755'
+
+    - name: Copy 'app' manifest
+      ansible.builtin.copy:
+        src: './files/app/{{ item }}'
+        dest: '/home/{{ ansible_user }}/manifests/app/'
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0644'
+        remote_src: false
+      loop:
+        - 'namespace.yaml'
+        - 'configmap.yaml'
+        - 'secret.yaml'
+        - 'volume.yaml'
+        - 'service_db.yaml'
+        - 'service_server.yaml'
+
+    - name: Copy 'app' ingress
+      ansible.builtin.template:
+        src: './templates/app/ingress.yaml.j2'
+        dest: '/home/{{ ansible_user }}/manifests/app/ingress.yaml'
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0644'
+
+    - name: Install 'app' manifest
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: kubectl apply -f ~/manifests/app/{{ item }}
+      loop:
+        - 'namespace.yaml'
+        - 'configmap.yaml'
+        - 'secret.yaml'
+        - 'volume.yaml'
+        - 'service_db.yaml'
+        - 'service_server.yaml'
+        - 'ingress.yaml'
+
+    - pause: seconds=10
+
     - name: Get the token for Kubernetes-Dashboard
       become_user: user
       become_method: sudo

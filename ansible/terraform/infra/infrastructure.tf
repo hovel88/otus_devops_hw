@@ -365,6 +365,7 @@ resource "local_file" "resource_urls_ini" {
     content  = templatefile("../../../resource-urls.tmpl",
         {
             kubernetes_dashboard_url = "https://dashboard.${module.nlb_public_ip.address}.nip.io/"
+            routetasker_url          = "https://routetasker.${module.nlb_public_ip.address}.nip.io/"
         }
     )
 }
