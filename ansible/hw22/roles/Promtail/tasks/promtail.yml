@@ -1,0 +1,25 @@
+---
+
+- name: Create directory for manifest file(s)
+  ansible.builtin.file:
+    path: '/home/{{ ansible_user }}/promtail'
+    state: directory
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0755'
+
+- name: Copy Promtail config
+  ansible.builtin.template:
+    src: 'templates/values.yaml.j2'
+    dest: '/home/{{ ansible_user }}/promtail/values.yaml'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0644'
+
+- name: Add Promtail repository
+  ansible.builtin.command: helm repo add grafana https://grafana.github.io/helm-charts --force-update
+
+- name: Upgrade Promtail Controller
+  ansible.builtin.command: helm upgrade --install promtail grafana/promtail -n logging --create-namespace --values ~/promtail/values.yaml
+
+- pause: seconds=20

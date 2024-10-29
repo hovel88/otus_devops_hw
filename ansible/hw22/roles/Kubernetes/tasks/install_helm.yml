@@ -1,0 +1,27 @@
+---
+
+- name: Add Helm official GPG key
+  ansible.builtin.shell:
+    cmd: >
+      curl -fsSL https://baltocdn.com/helm/signing.asc |
+      gpg --dearmor -o /etc/apt/keyrings/helm.gpg
+    creates: '/etc/apt/keyrings/helm.gpg'
+
+- name: Change mode of Helm official GPG key
+  ansible.builtin.file:
+    path: '/etc/apt/keyrings/helm.gpg'
+    state: file
+    mode: 'a+r'
+
+- name: Add Helm repository
+  ansible.builtin.shell:
+    cmd: >
+      echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/helm.gpg] https://baltocdn.com/helm/stable/debian/ all main" |
+      tee /etc/apt/sources.list.d/helm-stable-debian.list > /dev/null
+
+- name: Install Helm
+  ansible.builtin.apt:
+    name:
+      - helm
+    state: present
+    update_cache: yes

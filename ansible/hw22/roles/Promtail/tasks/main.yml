@@ -1,0 +1,4 @@
+---
+
+- name: Install Promtail
+  include_tasks: tasks/promtail.yml

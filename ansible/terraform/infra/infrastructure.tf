@@ -11,6 +11,15 @@ module "nlb_public_ip" {
     zone_id     = "${module.infra_subnet.zone_id}"
 }
 
+module "nlb_monitor_public_ip" {
+    source = "../modules/address"
+
+    env         = var.env
+    description = "${var.env}: Статический IP для сетевого балансировщика хоста монитора"
+    name        = "${var.env}-nlb-monitor-public-ip"
+    zone_id     = "${module.infra_subnet.zone_id}"
+}
+
 # -----------------------------------------------------------------------------
 # -- Внешняя и внутренняя подсеть и группы безопасности разрешающие траффик
 # -----------------------------------------------------------------------------
@@ -138,6 +147,34 @@ module "infra_sg" {
             from_port         = 0
             to_port           = 65535
             predefined_target = "self_security_group"
+        },
+        {
+            index          = 8
+            description    = "(monitor) Входящий трафик к Grafana"
+            protocol       = "TCP"
+            port           = 3000
+            v4_cidr_blocks = ["0.0.0.0/0"]
+        },
+        {
+            index          = 9
+            description    = "(monitor) Входящий трафик к Prometheus"
+            protocol       = "TCP"
+            port           = 9090
+            v4_cidr_blocks = ["0.0.0.0/0"]
+        },
+        {
+            index          = 10
+            description    = "(monitor) Входящий трафик к Alertmanager"
+            protocol       = "TCP"
+            port           = 9093
+            v4_cidr_blocks = ["0.0.0.0/0"]
+        },
+        {
+            index          = 11
+            description    = "(monitor) Входящий трафик к Loki"
+            protocol       = "TCP"
+            port           = 3100
+            v4_cidr_blocks = ["0.0.0.0/0"]
         }
     ]
 }
@@ -147,6 +184,7 @@ module "infra_sg" {
 # -- 2. Kubernetes мастер-нода 1
 # -- 3. Kubernetes воркер-нода 1
 # -- 4. Kubernetes воркер-нода 2
+# -- 5. Хост для мониторинга
 # -----------------------------------------------------------------------------
 
 module "bastion_host" {
@@ -261,6 +299,35 @@ module "kuber_worker_2" {
     ]
 }
 
+# --
+# --
+
+module "monitor_host" {
+    source = "../modules/vm"
+
+    env             = var.env
+    description     = "${var.env}: Хост мониторинга"
+    name            = "${var.env}-monitor-host"
+    hostname        = var.monitor_host_hostname
+    platform_id     = var.monitor_host_platform_id
+    preemptible     = var.monitor_host_preemptible
+    cores           = var.monitor_host_cores
+    memory          = var.monitor_host_memory
+    core_fraction   = var.monitor_host_core_fraction
+    meta_ssh_keys   = var.monitor_host_ssh_keys
+    meta_user_data  = var.monitor_host_user_data
+    boot_image_id   = "fd8j0uq7qcvtb65fbffl"
+    interfaces      = [
+        {
+            index               = 0
+            subnet_id           = "${module.infra_subnet.id}"
+            security_group_ids  = ["${module.infra_sg.id}"]
+            nat                 = false
+            ip_address          = var.monitor_host_private_ip
+        }
+    ]
+}
+
 # -----------------------------------------------------------------------------
 # -- Внутренняя DNS зона, запись типа А, указывает на IP-адрес мастер ноды
 # -----------------------------------------------------------------------------
@@ -338,6 +405,66 @@ module "nlb" {
     ]
 }
 
+module "nlb_monitor_group" {
+    source = "../modules/lb_target"
+
+    env     = var.env
+    name    = "${var.env}-monitor-group"
+    targets = [
+        {
+            index     = 0
+            subnet_id = "${module.infra_subnet.id}"
+            address   = "${module.monitor_host.ip_address}"
+        }
+    ]
+}
+
+module "nlb_monitor" {
+    source = "../modules/lb"
+
+    env                   = var.env
+    description           = "${var.env}: Внешний сетевой балансировщик для хоста мониторинга"
+    name                  = "${var.env}-monitor-nlb"
+    target_group_id       = "${module.nlb_monitor_group.id}"
+    healthcheck_name      = "hc-monitor-http"
+    healthcheck_http_path = "/healthz"
+    healthcheck_http_port = 3000
+    listeners             = [
+        {
+            index            = 0
+            name             = "listener-3000-grafana"
+            port             = 3000
+            target_port      = 3000
+            protocol         = "tcp"
+            external_address = "${module.nlb_monitor_public_ip.address}"
+        },
+        {
+            index            = 1
+            name             = "listener-9090-prometheus"
+            port             = 9090
+            target_port      = 9090
+            protocol         = "tcp"
+            external_address = "${module.nlb_monitor_public_ip.address}"
+        },
+        {
+            index            = 2
+            name             = "listener-9093-alertmanager"
+            port             = 9093
+            target_port      = 9093
+            protocol         = "tcp"
+            external_address = "${module.nlb_monitor_public_ip.address}"
+        },
+        {
+            index            = 3
+            name             = "listener-3100-loki"
+            port             = 3100
+            target_port      = 3100
+            protocol         = "tcp"
+            external_address = "${module.nlb_monitor_public_ip.address}"
+        }
+    ]
+}
+
 # -----------------------------------------------------------------------------
 # -- Формируем динамический инвентарь для будущей настройки через Ansible
 # -----------------------------------------------------------------------------
@@ -350,6 +477,8 @@ resource "local_file" "hosts_ini" {
             nlb_wan_addr     = "${module.nlb_public_ip.address}"
             bastion_name     = "${module.bastion_host.name}"
             bastion_wan_addr = "${module.bastion_host.nat_ip_address}"
+            monitor_name     = "${module.monitor_host.name}"
+            monitor_ip       = "${module.monitor_host.ip_address}"
             master_0_name    = "${module.kuber_master_1.name}"
             master_0_ip      = "${module.kuber_master_1.ip_address}"
             worker_1_name    = "${module.kuber_worker_1.name}"
@@ -364,6 +493,9 @@ resource "local_file" "resource_urls_ini" {
     filename = "../../../resource-urls.${var.env}"
     content  = templatefile("../../../resource-urls.tmpl",
         {
+            monitor_grafana_url      = "http://${module.nlb_monitor_public_ip.address}.nip.io:3000/"
+            monitor_alertmanager_url = "http://${module.nlb_monitor_public_ip.address}.nip.io:9093/"
+            monitor_prometheus_url   = "http://${module.nlb_monitor_public_ip.address}.nip.io:9090/"
             kubernetes_dashboard_url = "https://dashboard.${module.nlb_public_ip.address}.nip.io/"
             routetasker_url          = "https://routetasker.${module.nlb_public_ip.address}.nip.io/"
         }

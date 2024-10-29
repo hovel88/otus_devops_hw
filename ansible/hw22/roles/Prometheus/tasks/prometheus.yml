@@ -1,0 +1,106 @@
+---
+
+- name: Ensure group 'prometheus' exists
+  ansible.builtin.group:
+    name: prometheus
+    state: present
+
+- name: Create user 'prometheus'
+  ansible.builtin.user:
+    name: prometheus
+    group: prometheus
+    create_home: no
+    shell: /bin/false
+
+- name: Create directories for Prometheus
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: prometheus
+    group: prometheus
+    mode: '0755'
+  loop:
+    - '/tmp/prometheus'
+    - '/etc/prometheus'
+    - '/var/lib/prometheus'
+
+- name: Download Prometheus
+  ansible.builtin.shell:
+    chdir: '/tmp/prometheus/'
+    cmd: 'wget https://github.com/prometheus/prometheus/releases/download/v{{ prometheus_version }}/prometheus-{{ prometheus_version }}.linux-amd64.tar.gz'
+    creates: '/tmp/prometheus/prometheus-{{ prometheus_version }}.linux-amd64.tar.gz'
+
+- name: Unzip Prometheus to '/tmp/prometheus/'
+  ansible.builtin.unarchive:
+    remote_src: yes
+    src: '/tmp/prometheus/prometheus-{{ prometheus_version }}.linux-amd64.tar.gz'
+    dest: '/tmp/prometheus'
+    creates: '/tmp/prometheus/prometheus-{{ prometheus_version }}.linux-amd64'
+
+- name: Copy Prometheus libraries from Unzipped to '/etc/prometheus/'
+  ansible.builtin.copy:
+    remote_src: yes
+    src: '/tmp/prometheus/prometheus-{{ prometheus_version }}.linux-amd64/{{ item }}'
+    dest: '/etc/prometheus/'
+    owner: prometheus
+    group: prometheus
+    mode: preserve    # file will be given the same permissions as the source file
+  loop:
+    - 'console_libraries'
+    - 'consoles'
+
+- name: Copy Prometheus binaries from Unzipped to '/usr/local/bin/'
+  ansible.builtin.copy:
+    remote_src: yes
+    src: '/tmp/prometheus/prometheus-{{ prometheus_version }}.linux-amd64/{{ item }}'
+    dest: '/usr/local/bin/'
+    owner: prometheus
+    group: prometheus
+    mode: preserve    # file will be given the same permissions as the source file
+  loop:
+    - 'prometheus'
+    - 'promtool'
+
+- name: Copy Prometheus default config to '/etc/prometheus/'
+  ansible.builtin.copy:
+    remote_src: yes
+    src: '/tmp/prometheus/prometheus-{{ prometheus_version }}.linux-amd64/prometheus.yml'
+    dest: '/etc/prometheus/'
+    owner: prometheus
+    group: prometheus
+    mode: preserve    # file will be given the same permissions as the source file
+
+- name: Copy Prometheus rules file to '/etc/prometheus/'
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/rules.yml'
+    dest: '/etc/prometheus/'
+    owner: prometheus
+    group: prometheus
+    mode: '0664'
+
+- name: Copy Prometheus config file to '/etc/prometheus/'
+  ansible.builtin.template:
+    src: 'templates/prometheus.yml'
+    dest: '/etc/prometheus/'
+    owner: prometheus
+    group: prometheus
+    mode: '0664'
+
+- name: Create file for Prometheus Systemd
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/prometheus.service'
+    dest: '/etc/systemd/system/'
+    owner: prometheus
+    group: prometheus
+    mode: '0644'
+  notify:
+    - systemd reload
+    - prometheus restart
+
+- name: Ensure Prometheus started
+  ansible.builtin.systemd:
+    name: prometheus
+    state: started
+    enabled: yes

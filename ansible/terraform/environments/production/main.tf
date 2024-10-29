@@ -16,6 +16,16 @@ module "infra_production" {
     bastion_host_ssh_keys               = var.bastion_ssh_keys
     bastion_host_user_data              = var.bastion_user_data
 
+    monitor_host_hostname               = "monitor-host"
+    monitor_host_private_ip             = "10.20.30.10"
+    monitor_host_preemptible            = true
+    monitor_host_platform_id            = "standard-v3"
+    monitor_host_cores                  = 2
+    monitor_host_memory                 = 2
+    monitor_host_core_fraction          = 20
+    monitor_host_ssh_keys               = var.monitor_ssh_keys
+    monitor_host_user_data              = var.monitor_user_data
+
     kuber_master_1_node_hostname        = "kuber-master-1"
     kuber_master_1_node_private_ip      = "10.20.30.40"
     kuber_master_1_node_preemptible     = true
@@ -49,5 +59,7 @@ module "infra_production" {
 
 variable "bastion_ssh_keys" {}
 variable "bastion_user_data" {}
+variable "monitor_ssh_keys" {}
+variable "monitor_user_data" {}
 variable "hidden_ssh_keys" {}
 variable "hidden_user_data" {}

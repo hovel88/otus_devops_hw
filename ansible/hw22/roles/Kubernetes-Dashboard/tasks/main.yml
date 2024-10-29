@@ -1,0 +1,4 @@
+---
+
+- name: Install Kubernetes-Dashboard
+  include_tasks: tasks/dashboard.yml

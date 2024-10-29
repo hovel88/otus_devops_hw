@@ -1,0 +1,17 @@
+---
+
+- name: systemd reload
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: containerd restart
+  ansible.builtin.systemd:
+    name: containerd
+    state: restarted
+    enabled: yes
+
+- name: kubelet restart
+  ansible.builtin.systemd:
+    name: kubelet
+    state: restarted
+    enabled: yes

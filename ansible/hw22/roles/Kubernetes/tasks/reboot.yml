@@ -1,0 +1,8 @@
+---
+
+- name: Reboot all the cluster nodes
+  ansible.builtin.reboot:
+    post_reboot_delay: 10
+    reboot_timeout: 600
+    connect_timeout: 60
+    test_command: uptime

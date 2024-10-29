@@ -1,0 +1,11 @@
+---
+
+- name: systemd reload
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: loki restart
+  ansible.builtin.systemd:
+    name: loki
+    state: restarted
+    enabled: yes

@@ -1,0 +1,34 @@
+---
+
+- name: Install Grafana
+  tags: graf
+  block:
+    - name: Install packages needed for script
+      ansible.builtin.apt:
+        name: '{{ item }}'
+        state: present
+        update_cache: yes
+      loop:
+        - wget
+        - unzip
+        - musl
+
+    - name: Copy 'grafana-enterprise_10.2.0_amd64.deb' to host
+      ansible.builtin.copy:
+        remote_src: no
+        src: '../../monitoring/grafana-enterprise_10.2.0_amd64.deb'
+        dest: '/tmp/grafana.deb'
+
+    - name: Apply Grafana package
+      ansible.builtin.apt:
+        deb: /tmp/grafana.deb
+
+    - name: Start grafana-server
+      ansible.builtin.service:
+        name: grafana-server
+        state: started
+        enabled: yes
+
+    - name: Allow port in firewall for Grafana
+      ansible.builtin.shell:
+        cmd: ufw allow 3000

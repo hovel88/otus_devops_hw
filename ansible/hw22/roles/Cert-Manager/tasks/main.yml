@@ -1,0 +1,4 @@
+---
+
+- name: Install Cert-Manager
+  include_tasks: tasks/cert_manager.yml

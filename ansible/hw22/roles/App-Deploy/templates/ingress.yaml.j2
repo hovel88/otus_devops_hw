@@ -1,0 +1,25 @@
+kind: Ingress
+apiVersion: networking.k8s.io/v1
+metadata:
+  name: routetasker-ingress
+  namespace: routetasker
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-key
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - routetasker.{{ network_load_balancer_ip }}.nip.io
+    secretName: routetasker-secret-key
+  rules:
+    - host: routetasker.{{ network_load_balancer_ip }}.nip.io
+      http:
+        paths:
+        - path: /
+          pathType: Prefix
+          backend:
+            service:
+              name: routetasker-server-service
+              port:
+                number: 5050

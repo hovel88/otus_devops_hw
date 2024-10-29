@@ -1,0 +1,5 @@
+config:
+# publish data to loki
+  clients:
+    - url: http://{{ monitor_host_ip }}:3100/loki/api/v1/push
+      tenant_id: 1

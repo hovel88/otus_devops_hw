@@ -1,0 +1,63 @@
+- name: Deploy Kubernetes cluster
+  hosts: cluster
+  remote_user: user
+  become: true
+  become_method: sudo
+  become_user: root
+  connection: ssh
+  gather_facts: true
+
+  roles:
+    - Kubernetes
+
+
+
+- name: Deploy Common Services
+  hosts: masters
+  remote_user: user
+  become: true
+  become_method: sudo
+  become_user: user
+  connection: ssh
+  gather_facts: true
+
+  roles:
+    - Cert-Manager
+    - Ingress-Nginx
+    - Kubernetes-Dashboard
+    - Yandex-Cloud-CSI
+    - Node-Exporter
+    - Promtail
+
+
+
+- name: Deploy Monitoring & Logging servers
+  hosts: monitor
+  remote_user: monitor
+  become: yes
+  become_method: sudo
+  become_user: root
+  connection: ssh
+  gather_facts: yes
+
+  roles:
+    - role: Prometheus
+      tags: prom
+    - role: Loki
+      tags: loki
+  tasks:
+    - import_tasks: install_grafana.yml
+
+
+
+- name: Deploy My Application
+  hosts: masters
+  remote_user: user
+  become: true
+  become_method: sudo
+  become_user: user
+  connection: ssh
+  gather_facts: true
+
+  roles:
+    - App-Deploy

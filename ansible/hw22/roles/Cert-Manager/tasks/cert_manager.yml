@@ -1,0 +1,28 @@
+---
+
+- name: Apply Cert-Manager Controller
+  ansible.builtin.command: kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v{{ cert_manager_version }}/cert-manager.yaml
+
+- pause: seconds=90
+
+- name: Create directory for manifest file(s)
+  ansible.builtin.file:
+    path: '/home/{{ ansible_user }}/cert-manager'
+    state: directory
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0755'
+
+- name: Copy Cert-Issuer manifest
+  ansible.builtin.copy:
+    src: 'files/cert-issuer.yaml'
+    dest: '/home/{{ ansible_user }}/cert-manager/cert-issuer.yaml'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0644'
+    remote_src: false
+
+- name: Install Cert-Issuer manifest
+  ansible.builtin.command: kubectl apply -f ~/cert-manager/cert-issuer.yaml
+
+- pause: seconds=10

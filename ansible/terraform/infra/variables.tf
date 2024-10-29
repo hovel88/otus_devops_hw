@@ -26,7 +26,7 @@ variable "bastion_host_platform_id" {
 }
 
 variable "bastion_host_preemptible" {
-    description = "ВМ бастионного хоста является прерваемой?"
+    description = "ВМ бастионного хоста является прерываемой?"
     type        = bool
 }
 
@@ -57,6 +57,54 @@ variable "bastion_host_user_data" {
 
 
 
+
+variable "monitor_host_hostname" {
+    description = "Hostname хоста монитора"
+    type        = string
+}
+
+variable "monitor_host_private_ip" {
+    description = "IP-адрес внутреннего интерфейса хоста монитора"
+    type        = string
+}
+
+variable "monitor_host_platform_id" {
+    description = "ID платформы хоста монитора"
+    type        = string
+}
+
+variable "monitor_host_preemptible" {
+    description = "ВМ хоста монитора является прерываемой?"
+    type        = bool
+}
+
+variable "monitor_host_cores" {
+    description = "Количество ядер ЦПУ хоста монитора"
+    type        = number
+}
+
+variable "monitor_host_memory" {
+    description = "Количество ГБ RAM хоста монитора"
+    type        = number
+}
+
+variable "monitor_host_core_fraction" {
+    description = "Процент использования ЦПУ хоста монитора"
+    type        = number
+}
+
+variable "monitor_host_ssh_keys" {
+    description = "Конфигурация ssh-keys хоста монитора"
+    type        = string
+}
+
+variable "monitor_host_user_data" {
+    description = "Конфигурация cloud-init хоста монитора"
+    type        = string
+}
+
+
+
 variable "kuber_master_1_node_hostname" {
     description = "Hostname мастер-ноды Kubernetes"
     type        = string
@@ -73,7 +121,7 @@ variable "kuber_master_1_node_platform_id" {
 }
 
 variable "kuber_master_1_node_preemptible" {
-    description = "ВМ мастер-ноды Kubernetes является прерваемой?"
+    description = "ВМ мастер-ноды Kubernetes является прерываемой?"
     type        = bool
 }
 
@@ -120,7 +168,7 @@ variable "kuber_worker_1_node_platform_id" {
 }
 
 variable "kuber_worker_1_node_preemptible" {
-    description = "ВМ воркер-ноды Kubernetes является прерваемой?"
+    description = "ВМ воркер-ноды Kubernetes является прерываемой?"
     type        = bool
 }
 
@@ -167,7 +215,7 @@ variable "kuber_worker_2_node_platform_id" {
 }
 
 variable "kuber_worker_2_node_preemptible" {
-    description = "ВМ воркер-ноды Kubernetes является прерваемой?"
+    description = "ВМ воркер-ноды Kubernetes является прерываемой?"
     type        = bool
 }
 

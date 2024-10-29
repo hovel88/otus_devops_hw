@@ -1,0 +1,4 @@
+---
+
+network_load_balancer_ip: "{{ hostvars[groups['loadbalancer'][0]]['ansible_default_ipv4'].address | default(groups['loadbalancer'][0]) }}"
+monitor_host_ip: "{{ hostvars[groups['monitor'][0]]['ansible_default_ipv4'].address | default(groups['monitor'][0]) }}"
