@@ -12,7 +12,7 @@ variables:
   ROUTE_TASKER_DB_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker_db.image_name
   ROUTE_TASKER_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.image_name
   ROUTE_TASKER_HELM_CHART_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker.helm_chart_name
-  TF_ROOT: "${CI_PROJECT_DIR}/terraform/environments/$ENVIRONMENT"
+  TF_ROOT: "${CI_PROJECT_DIR}/terraform/hw18/environments/$ENVIRONMENT"
   AWS_ACCESS_KEY_ID: ${ACCESS_KEY}
   AWS_SECRET_ACCESS_KEY: ${SECRET_KEY}
   ENVIRONMENT: "staging"
@@ -20,7 +20,7 @@ variables:
 cache:
   paths:
     - ${CI_PROJECT_DIR}/deps_cache
-    - ${CI_PROJECT_DIR}/terraform/environments/${ENVIRONMENT}/.terraform
+    - ${CI_PROJECT_DIR}/terraform/hw18/environments/${ENVIRONMENT}/.terraform
 
 
 # --------------------------- verify --------------------------------
