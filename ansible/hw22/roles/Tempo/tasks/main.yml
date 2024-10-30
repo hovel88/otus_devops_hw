@@ -1,0 +1,4 @@
+---
+
+- name: Install Tempo
+  include_tasks: tasks/tempo.yml

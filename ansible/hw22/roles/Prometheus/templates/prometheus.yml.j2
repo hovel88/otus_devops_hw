@@ -24,6 +24,10 @@ scrape_configs:
     static_configs:
       - targets: ['localhost:3100']
 
+  - job_name: 'tempo_srv'
+    static_configs:
+      - targets: [ 'localhost:3200' ]
+
   - job_name: 'nodes'
     scrape_interval: 10s
     static_configs:

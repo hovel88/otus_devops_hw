@@ -45,6 +45,8 @@
       tags: prom
     - role: Loki
       tags: loki
+    - role: Tempo
+      tags: temp
   tasks:
     - import_tasks: install_grafana.yml
 

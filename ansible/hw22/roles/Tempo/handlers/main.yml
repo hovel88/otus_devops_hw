@@ -1,0 +1,11 @@
+---
+
+- name: systemd reload
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: tempo restart
+  ansible.builtin.systemd:
+    name: tempo
+    state: restarted
+    enabled: yes
