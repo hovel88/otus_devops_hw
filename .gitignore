@@ -13,6 +13,8 @@ __pycache__/
 *.tfvars.json
 .terraform.lock.hcl
 
+kuber-acc-key.json
+registry-acc-key.json
 terraform-acc-key.json
 terraform-acc-static-access-key.json
 
