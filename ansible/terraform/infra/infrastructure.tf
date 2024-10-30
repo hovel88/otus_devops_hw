@@ -474,6 +474,7 @@ resource "local_file" "hosts_ini" {
     content  = templatefile("../../../dynamic-inventory.tmpl",
         {
             env              = "${var.env}"
+            nlb_name         = "${module.nlb.name}"
             nlb_wan_addr     = "${module.nlb_public_ip.address}"
             bastion_name     = "${module.bastion_host.name}"
             bastion_wan_addr = "${module.bastion_host.nat_ip_address}"

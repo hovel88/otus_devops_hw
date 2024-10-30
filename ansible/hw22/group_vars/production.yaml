@@ -1,3 +1,4 @@
 ---
 
+env: production
 control_plane_endpoint: production-kuber-cluster

@@ -14,7 +14,23 @@ rule_files:
 
 # A scrape configuration containing exactly one endpoint to scrape:
 scrape_configs:
-  - job_name: 'prometheus_master'
+  - job_name: 'prom_srv'
     scrape_interval: 5s
     static_configs:
       - targets: ['localhost:9090']
+
+  - job_name: 'loki_srv'
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['localhost:3100']
+
+  - job_name: 'nodes'
+    scrape_interval: 10s
+    static_configs:
+{% for cluster_node in groups['cluster'] %}
+      - targets:
+          - '{{ hostvars[ cluster_node ].ansible_host }}:9100'
+        labels:
+          node: '{{ cluster_node }}'
+          env: '{{ env }}'
+{% endfor %}

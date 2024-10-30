@@ -1,3 +1,4 @@
 ---
 
+env: staging
 control_plane_endpoint: staging-kuber-cluster

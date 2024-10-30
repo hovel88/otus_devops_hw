@@ -1,5 +1,5 @@
 [loadbalancer]
-${nlb_wan_addr}
+${nlb_name} ansible_host=${nlb_wan_addr}
 
 [bastion]
 ${bastion_name} ansible_host=${bastion_wan_addr}
@@ -12,7 +12,6 @@ ${monitor_name} ansible_host=${monitor_ip}
 [monitor:vars]
 ansible_user=monitor
 ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ProxyCommand="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 22 -W %h:%p -q bastion@${bastion_wan_addr}"'
-
 
 
 

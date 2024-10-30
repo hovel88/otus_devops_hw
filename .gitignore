@@ -22,3 +22,6 @@ terraform-acc-static-access-key.json
 */cmd_result
 *.pub
 *.log
+
+ansible/dynamic-inventory/*
+resource-urls.*
