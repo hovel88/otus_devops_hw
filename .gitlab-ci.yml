@@ -62,7 +62,7 @@ verify-helm-job:
   before_script:
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
     - echo "HELM_LINT_RESULT_FILE='$HELM_LINT_RESULT_FILE'"
-    - echo "HELM_ENV_RESULT_FILE='$HELM_LINT_RESULT_FILE'"
+    - echo "HELM_ENV_RESULT_FILE='$HELM_ENV_RESULT_FILE'"
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
     - apk update && apk add gettext
@@ -229,10 +229,15 @@ deploy-src-job:
     - echo "ROUTE_TASKER_DB_IMAGE_NAME='$ROUTE_TASKER_DB_IMAGE_NAME'"
     - echo "ROUTE_TASKER_IMAGE_NAME='$ROUTE_TASKER_IMAGE_NAME'"
     - echo "create environment file and copy to 'user@${VM_ADDRESS}:~/.env' ..."
-    - echo -e "ENV_POSTGRES_PASSWORD=ololo\nENV_DB_TABLE=route_tasks\nENV_ROUTETASKER_DB_IMAGE=${ROUTE_TASKER_DB_IMAGE_NAME}\nENV_ROUTETASKER_IMAGE=${ROUTE_TASKER_IMAGE_NAME}\n" > ${CI_PROJECT_DIR}/env_file
+    - echo -e "ENV_POSTGRES_PASSWORD=ololo\nENV_DB_TABLE=route_tasks\nENV_ROUTETASKER_DB_IMAGE=${ROUTE_TASKER_DB_IMAGE_NAME}\nENV_ROUTETASKER_IMAGE=${ROUTE_TASKER_IMAGE_NAME}\nENV_APP_SERVICE_NAME=routetasker_srv\nENV_TRACE_ENDPOINT=http://jaeger_srv:4317\n" > ${CI_PROJECT_DIR}/env_file
     - scp ${CI_PROJECT_DIR}/env_file user@${VM_ADDRESS}:~/.env
     - echo "copy 'compose.yml' to 'user@${VM_ADDRESS}:~/compose.yml' ..."
     - scp ${CI_PROJECT_DIR}/src/compose.yml user@${VM_ADDRESS}:~/compose.yml
+    - echo "copy 'grafana/*', prometheus/*', 'promtail/*', 'tempo/*' to 'user@${VM_ADDRESS}:~/' ..."
+    - scp -r ${CI_PROJECT_DIR}/src/grafana user@${VM_ADDRESS}:~/
+    - scp -r ${CI_PROJECT_DIR}/src/prometheus user@${VM_ADDRESS}:~/
+    - scp -r ${CI_PROJECT_DIR}/src/promtail user@${VM_ADDRESS}:~/
+    - scp -r ${CI_PROJECT_DIR}/src/tempo user@${VM_ADDRESS}:~/
     - echo "create docker config file and copy to 'user@${VM_ADDRESS}:~/.docker/config.json' ..."
     - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "json_key:${CI_REGISTRY_KEY}" | base64 | tr -d '\n' )\"}}}" > ${CI_PROJECT_DIR}/docker_config
     - scp ${CI_PROJECT_DIR}/docker_config user@${VM_ADDRESS}:~/.docker/config.json
