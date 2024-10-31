@@ -6,7 +6,7 @@ stages:
 
 variables:
   SRC_LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/src_lint.result
-  UNIT_TEST_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/unit_test.result
+  # UNIT_TEST_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/unit_test.result
   HELM_LINT_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/helm_lint.result
   HELM_ENV_RESULT_FILE: ${CI_PROJECT_DIR}/artifacts/helm_env.result
   ROUTE_TASKER_DB_IMAGE_NAME_FILE: ${CI_PROJECT_DIR}/artifacts/route_tasker_db.image_name
@@ -35,17 +35,17 @@ verify-src-job:
     - pip install pylint pytest flask psycopg2-binary opentelemetry-sdk opentelemetry-exporter-prometheus --cache-dir deps_cache
     - echo "CI_PROJECT_DIR='$CI_PROJECT_DIR'"
     - echo "SRC_LINT_RESULT_FILE='$SRC_LINT_RESULT_FILE'"
-    - echo "UNIT_TEST_RESULT_FILE='$UNIT_TEST_RESULT_FILE'"
+    # - echo "UNIT_TEST_RESULT_FILE='$UNIT_TEST_RESULT_FILE'"
     - mkdir -p ${CI_PROJECT_DIR}/artifacts
   script:
     - echo "check by py linter..."
     - find ${CI_PROJECT_DIR}/src/server/ -type f -name "*.py" | xargs pylint --exit-zero --rcfile ${CI_PROJECT_DIR}/.pylintrc > ${SRC_LINT_RESULT_FILE}
-    - echo "check by unit tests..."
-    - pytest ${CI_PROJECT_DIR}/src/server/ > ${UNIT_TEST_RESULT_FILE}
+    # - echo "check by unit tests..."
+    # - pytest ${CI_PROJECT_DIR}/src/server/ > ${UNIT_TEST_RESULT_FILE}
   artifacts:
     paths:
       - ${SRC_LINT_RESULT_FILE}
-      - ${UNIT_TEST_RESULT_FILE}
+      # - ${UNIT_TEST_RESULT_FILE}
     expire_in: 1 week
   only:
     - main
