@@ -1,0 +1,10 @@
+scrape_configs:
+  - job_name: 'routetasker'
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['routetasker_srv:5050']
+
+  - job_name: 'tempo'
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['tempo_srv:3200']

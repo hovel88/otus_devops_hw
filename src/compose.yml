@@ -1,5 +1,8 @@
 volumes:
-  route_tasker_volume:
+  route_tasker_volume: {}
+  prometheus-data: {}
+  grafana-storage: {}
+  tempo-data: {}
 
 networks:
   route_tasker_network:
@@ -28,6 +31,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
 
   routetasker_srv:
     image: ${ENV_ROUTETASKER_IMAGE}
@@ -46,7 +54,154 @@ services:
     environment:
       - DB_URI=postgresql://postgres:${ENV_POSTGRES_PASSWORD}@routetasker_db/postgres
       - DB_TABLE=${ENV_DB_TABLE}
+      - APP_SERVICE_NAME=${ENV_APP_SERVICE_NAME}
+      - TRACE_ENDPOINT=${ENV_TRACE_ENDPOINT}
     networks:
       - route_tasker_network
     ports:
       - 5050:5050
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+  prometheus_srv:
+    image: prom/prometheus
+    container_name: "prometheus_srv"
+    hostname: "prometheus_srv"
+    networks:
+      - route_tasker_network
+    ports:
+      - 9090:9090
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+  grafana_srv:
+    image: grafana/grafana
+    container_name: "grafana_srv"
+    hostname: "grafana_srv"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+      - GF_FEATURE_TOGGLES_ENABLE=traceqlEditor metricsSummary
+    networks:
+      - route_tasker_network
+    ports:
+      - 3000:3000
+    volumes:
+      - ./grafana/grafana.yml:/etc/grafana/provisioning/datasources/datasources.yaml
+      - grafana-storage:/var/lib/grafana
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+  loki_srv:
+    image: grafana/loki:latest
+    container_name: "loki_srv"
+    hostname: "loki_srv"
+    networks:
+      - route_tasker_network
+    ports:
+      - 3100:3100
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+  promtail_srv:
+    image: grafana/promtail:latest
+    container_name: "promtail_srv"
+    hostname: "promtail_srv"
+    depends_on:
+      - loki_srv
+    networks:
+      - route_tasker_network
+    volumes:
+      - ./promtail/promtail.yaml:/etc/promtail/docker-config.yaml
+      # - /mnt/docker/containers:/var/lib/docker/containers:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    command:
+      - -config.file=/etc/promtail/docker-config.yaml
+
+
+
+  tempo_init:
+    image: &tempoImage grafana/tempo:latest
+    user: root
+    networks:
+      - route_tasker_network
+    entrypoint:
+      - "chown"
+      - "10001:10001"
+      - "/var/tempo"
+    volumes:
+      - tempo-data:/var/tempo
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+  memcached:
+    image: memcached:1.6.29
+    container_name: "memcached"
+    networks:
+      - route_tasker_network
+    ports:
+      - 11211:11211
+    environment:
+      - MEMCACHED_MAX_MEMORY=64m  # Set the maximum memory usage
+      - MEMCACHED_THREADS=4       # Number of threads to use
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+  tempo_srv:
+    image: *tempoImage
+    container_name: "tempo_srv"
+    hostname: "tempo_srv"
+    networks:
+      - route_tasker_network
+    ports:
+      # - 14268:14268 # jaeger ingest
+      - 3200:3200   # tempo
+      # - 9095:9095   # tempo grpc
+      # - 4317:4317   # otlp grpc
+      # - 4318:4318   # otlp http
+      # - 9411:9411   # zipkin
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo.yaml
+      - tempo-data:/var/tempo
+    command:
+      - -config.file=/etc/tempo.yaml
+    depends_on:
+      - tempo_init
+      - memcached
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+
+
+  jaeger_srv:
+    image: jaegertracing/all-in-one
+    container_name: "jaeger_srv"
+    hostname: "jaeger_srv"
+    networks:
+      - route_tasker_network
+    ports:
+      - 16686:16686
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
