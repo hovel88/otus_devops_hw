@@ -5,3 +5,4 @@ metadata:
   namespace: routetasker
 data:
   db_table_name: route_tasks
+  trace_endpoint: http://localhost:4317

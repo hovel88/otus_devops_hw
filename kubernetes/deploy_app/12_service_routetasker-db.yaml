@@ -33,7 +33,7 @@ spec:
     spec:
       containers:
         - name: routetasker-db
-          image: cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20240929T191356
+          image: cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20241031T133004
           imagePullPolicy: IfNotPresent         # Always
           ports:
             - containerPort: 5432

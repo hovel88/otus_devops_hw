@@ -11,6 +11,7 @@ claim:
 
 config:
   dbTableName: route_tasks
+  traceEndpoint: http://localhost:4317
 
 registry:
   name: registry-yc
@@ -18,14 +19,14 @@ registry:
 db:
   port: 5432
   imageRegistryUrl: cr.yandex/crpdugj0tquhf6pqn9d6
-  tag: 20240929T191356
+  tag: 20241031T133004
   pullPolicy: IfNotPresent
   replicaCount: 1
 
 server:
   port: 5050
   imageRegistryUrl: cr.yandex/crpdugj0tquhf6pqn9d6
-  tag: 20240929T191356
+  tag: 20241031T133004
   pullPolicy: IfNotPresent
   replicaCount: 1
 

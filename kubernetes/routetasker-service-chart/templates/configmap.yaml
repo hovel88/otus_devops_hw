@@ -5,3 +5,4 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   db_table_name: {{ .Values.config.dbTableName }} # route_tasks
+  trace_endpoint: {{ .Values.config.traceEndpoint}} # http://localhost:4317

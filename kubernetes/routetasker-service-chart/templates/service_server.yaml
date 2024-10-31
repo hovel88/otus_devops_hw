@@ -48,5 +48,12 @@ spec:
                 configMapKeyRef:
                   name: {{ .Release.Name }}-configmap
                   key: db_table_name
+            - name: APP_SERVICE_NAME
+              value: {{ .Release.Name }}-server-service
+            - name: TRACE_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Release.Name }}-configmap
+                  key: trace_endpoint
       imagePullSecrets:
         - name: {{ .Values.registry.name }}-secret

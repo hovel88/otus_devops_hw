@@ -33,7 +33,7 @@ spec:
     spec:
       containers:
         - name: routetasker-server
-          image: cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker:20240929T191356
+          image: cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker:20241031T133004
           imagePullPolicy: IfNotPresent         # IfNotPresent
           ports:
             - containerPort: 5050
@@ -48,5 +48,12 @@ spec:
                 configMapKeyRef:
                   name: routetasker-configmap   # имя ConfigMap, откуда берется переменная
                   key: db_table_name            # ключ, значение которого извлекается
+            - name: APP_SERVICE_NAME
+              value: routetasker-server-service
+            - name: TRACE_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: routetasker-configmap   # имя ConfigMap, откуда берется переменная
+                  key: trace_endpoint           # ключ, значение которого извлекается
       imagePullSecrets:
         - name: registry-secret
