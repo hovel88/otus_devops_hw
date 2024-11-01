@@ -1,5 +1,321 @@
 # lachugin_project
 
+## ДЗ 25: Логирование приложений
+
+Было в значительной степени переработано приложение сервера `src/server/route_tasker_server.py`.
+
+Была добавлена поддержка OpenTelemetry (протокол OTLP):
+
+* в части сбора метрик:
+  * добавлен endpoint для PrometheusMetricReader по URL `/metrics`
+  * добавлена поддержка Prometheus метрик утилизации CPU приложением из файла **/proc/stat**
+  * добавлена поддержка Prometheus метрики счетчик вызовов REST-API
+* в части трейсинга приложения:
+  * добавлен экспортер OTLPSpanExporter, работающий по gRPC (Protobuf)
+  * добавлено считывание переменной окружения **TRACE_ENDPOINT**, в которой можно настроить конечную точку сбора трейсов (обычно порт 4317 для OTLP gRPC), это может быть как **Tempo**, так и **Jaeger**
+  * вызовы REST-API приложения обернуты в BatchSpanProcessor, в которых отдельно проводится трейсинг подфункций, для наблюдения за тем, сколько по времени они вызываются и в какой последовательности вызываются
+  * сервер написан на Flask, поэтому используется FlaskInstrumentor для инструментирования библиотеки
+* в части логирования приложения:
+  * применяется LoggingInstrumentor, чтобы инструментировать не только пользовательскую логику, но и саму библиотеку Flask.
+  кроме того, это позволяет добавлять в трейсы связи с логами, которые однозначно увязывают одно с другим.
+
+Обновлен список зависимостей от библиотек `src/server/requirements.txt`. Контейнер пересобран, новая версия его есть как в DockerHub (**lachugin88/route-tasker:v4**), так и помещается в Container Registry (**cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker:20241031T133004**) внутри Yandex Cloud в процессе CI, на этапе выполнения задачи **build-src-job**.
+
+Обновлен файл `src/compose.yml`. Теперь разворачивается целая система целиком:
+
+* все сервисы работают внутри пользовательской сети **route_tasker_network** (bridge, чтобы работал внутренний DNS)
+* создаются именованные тома для работы сервисов (**route_tasker_volume**, **prometheus-data**, **tempo-data**, **grafana-storage**)
+* разворачивается набор сервисов:
+  * `routetasker_db` - база PostgreSQL
+  * `routetasker_srv` - сам сервер, обрабатывающим REST-API запросы и делающий вызовы к БД (открывает порт 5050)
+  * `prometheus_srv` - сервер Prometheus (открывает порт 9090 на хосте) (конфигурация описана в `src/prometheus/prometheus.yml`)  
+  настроены задачи для скрапинга сервисов **routetasker_srv** и **tempo_srv**
+  * `grafana_srv` - сервер Grafana (открывает порт 3000 на хосте) (конфигурация описана в `src/grafana/grafana.yml`)  
+  предустановлены источники данных Loki, Prometheus, Tempo, Jaeger
+  * `loki_srv` - сервер Loki (открывает порт 3100 на хосте)  
+  агрегирует данные логов, которые в него отправляют внешние агенты
+  * `promtail_srv` - сервис Promtail (конфигурация описана в `src/promtail/promtail.yaml`)
+  в отдельной задаче агент производит сбор и обработку логов по пути `/var/lib/docker/containers/*/*log`, для этого контейнеру разрешен доступ на чтение этого каталога в настройке  
+  `- /var/lib/docker/containers:/var/lib/docker/containers:ro`  
+  отправляет обработанные логи в агрегатор Loki по эндпойнту **http://loki_srv:3100/loki/api/v1/push**  
+  производит обогащение данных логов в виде дополнительных тегов
+  * `tempo_srv` - сервер Tempo (открывает порт 3200 на хосте) (конфигурация описана в `src/tempo/tempo.yaml`)  
+  агрегатор трейсов от приложений. настраивается работа по куче протоколов, хотя нам нужен будет только OTLP gRPC.  
+  для своей работы запускает еще пару сервисов (tempo_init и memcached).  
+  метрики, полученные вместе с трейсами, сохраняет во внешнем хранилище метрик Prometheus по эндпойнту **http://prometheus_srv:9090/api/v1/write**
+  * `jaeger_srv` сервер Jaeger (открывает порт 16686 на хосте)  
+  агрегатор трейсов от приложений. по умолчанию работает по разным протоколам, включая несколько вариаций своего собственного, но также поддерживает более стандартные, например OTLP gRPC.
+
+из тонкостей, можно отметить, что запускаются контейнеры с такими настройками системой логирования, для обогащения логов
+
+```yaml
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+```
+
+и в тоже время **promtail_srv** тоже обрабатывает логи, дополняя теги. это делается отдельной задачей и можно видеть в конфигурации:
+
+```yaml
+  - job_name: log-scraper
+    static_configs:
+    - targets:
+        - localhost
+      labels:
+        job: log-scraper
+        __path__: /var/lib/docker/containers/*/*log
+    pipeline_stages:
+      - json:
+          expressions:
+            output: log
+            stream: stream
+            attrs:
+      - json:
+          expressions:
+            tag:
+          source: attrs
+      - regex:
+          expression: (?P<image_name>(?:[^|]*[^|])).(?P<container_name>(?:[^|]*[^|])).(?P<image_id>(?:[^|]*[^|])).(?P<container_id>(?:[^|]*[^|]))
+          source: tag
+      - timestamp:
+          format: RFC3339Nano
+          source: time
+      - labels:
+          tag:
+          stream:
+          image_name:
+          container_name:
+          image_id:
+          container_id:
+      - output:
+          source: output
+```
+
+в инфраструктуре Yandex Cloud позняла виртуальная машина. её внешний IP адрес помещен в CI переменную **VM_ADDRESS** (в данном случае это 89.169.154.112).
+в CI выполняется задача **build-src-job**, в результате чего собирается новый образ и помещается в Container Registry.
+двлее в CI выполняется задача **deploy-src-job**, в результате чего на ВМ по адресу **VM_ADDRESS** копируется все необходимые файлы и выполняется команда
+
+```bash
+docker compose up -d
+```
+
+после того как успешно развернута среда Docker контейнеров, можно выполнить несколько запросов, чтобы собрались трейсы
+
+```bash
+curl -i "http://89.169.154.112:5050/api/routetask?VGN=1000&boardID=777777777"
+```
+
+далее, можно получить доступ:
+
+* к Prometheus по URL `http://89.169.154.112:9090/`
+* к Jeager по URL `http://89.169.154.112:16686/`
+* к Gragana по URL `http://89.169.154.112:3000/`
+
+
+
+## ДЗ 23: Grafana + Prometheus
+
+В каталоге `monitoring/grafana_prometheus/terraform/` располагаются файлы:
+
+- `main.tf` - основной скрипт для разворачивания инфраструктуры
+- `output.tf` - выходные переменные, отобразят информацию о развернутом хосте
+- `provider.tf` - хранится информация для подключения к инфраструктуре Yandex Cloud
+- `terraform.tfvars` - хранятся чувствительные данные для создания инфраструктуры, он добавлен в .gitignore
+
+Должен быть создан и активирован локальный аккаунт для работы с Terraform в ya-cli (создавался в предыдущих ДЗ).  
+В конфиге `~/.terraformrc` должна быть настроена работа через зеркало (настраивалось в предыдущих ДЗ).
+
+Добавить в переменные окружения аутентификационные данные, это позволит не использовать `provider "yandex" {}` в коде:
+
+```bash
+yc config profile activate terraform-acc
+export YC_TOKEN=$(yc iam create-token)
+export YC_CLOUD_ID=$(yc config get cloud-id)
+export YC_FOLDER_ID=$(yc config get folder-id)
+export YC_ZONE="ru-central1-a"
+```
+
+Для валидации и развертывания выполнить следующие команды:
+
+```bash
+terraform init
+terraform validate
+terraform plan -var-file="terraform.tfvars"
+terraform apply -var-file="terraform.tfvars"
+```
+
+Для сворачивания инфраструктуры выполнить команды
+
+```bash
+terraform destroy
+```
+
+В каталоге `monitoring/grafana_prometheus/ansible/` располагаются файлы:
+
+- `ansible.cfg` - хранит конфигурацию ansible
+- `ansible.log` - файл лога выполнения ansible
+- `hosts.ini` - файл инвентаря со списком ВМ для настройки
+- `main.yml` - основной playbook-файл для запуска настройки
+- `mon_grafana.yml` - список задач для установки Grafana
+- `mon_prometheus.yml` - список задач для установки Prometheus
+- `mon_node_exporter.yml` - список задач для установки Node Exporter
+- `mon_alertmanager.yml` - список задач для установки Alert Manager
+- `pre_apt_update.yml` - список действий для установки необходимых пакетов, для работы системы мониторинга, перед выполнением основного перечня задач
+- `pre_create_users.yml` - список действий для создания пользователей и групп, перед выполнением основного перечня задач
+- `post_run.yml` - список действий по копированию конфигураций, файлов служб и запуску этих служб, после выполнения основного перечня задач
+
+Для запуска плейбука с настройкой в каталоге запустить скрипт командой:
+
+```bash
+ansible-playbook main.yml
+```
+
+По итогу, после запуска Terraform у нас будет готовая инфраструктура, получаем следующее:
+
+```bash
+  Enter a value: yes
+
+yandex_vpc_network.monitoring_net: Creating...
+yandex_vpc_network.monitoring_net: Creation complete after 3s [id=enpd973g0gqskldklrb2]
+yandex_vpc_subnet.monitoring_subnet: Creating...
+yandex_vpc_security_group.monitoring_sg: Creating...
+yandex_vpc_subnet.monitoring_subnet: Creation complete after 0s [id=e9b5rp4momhv8k5pcck6]
+yandex_vpc_security_group.monitoring_sg: Creation complete after 2s [id=enpukj470linckr2665n]
+yandex_compute_instance.monitoring: Creating...
+yandex_compute_instance.monitoring: Still creating... [10s elapsed]
+yandex_compute_instance.monitoring: Still creating... [20s elapsed]
+yandex_compute_instance.monitoring: Still creating... [30s elapsed]
+yandex_compute_instance.monitoring: Still creating... [40s elapsed]
+yandex_compute_instance.monitoring: Still creating... [50s elapsed]
+yandex_compute_instance.monitoring: Still creating... [1m0s elapsed]
+yandex_compute_instance.monitoring: Creation complete after 1m5s [id=fhmvpeoessc3aslbjb4s]
+
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+monitoring_host_name = "monitoring-host"
+monitoring_ip_address = "89.169.150.5"
+```
+
+После запуска Ansible у нас будет установленная и настроенная на указанной инфраструктуре система мониторинга Grafana+Prometheus, получаем следующее:
+
+```bash
+PLAY RECAP ******************************************************************************************************************
+mon_grafana_prom_1         : ok=35   changed=34   unreachable=0    failed=0    skipped=0    rescued=0    ignored=0 
+```
+
+Зайдем на ВМ и убедится, что службы запущены
+
+```bash
+sudo systemctl status prometheus.service 
+● prometheus.service - Prometheus Service
+     Loaded: loaded (/etc/systemd/system/prometheus.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2024-10-17 09:18:22 UTC; 54min ago
+   Main PID: 4552 (prometheus)
+...
+
+sudo systemctl status alertmanager.service 
+● alertmanager.service - Alertmanager Service
+     Loaded: loaded (/etc/systemd/system/alertmanager.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2024-10-17 09:18:25 UTC; 56min ago
+   Main PID: 4716 (alertmanager)
+...
+
+sudo systemctl status node_exporter.service 
+● node_exporter.service - Node Exporter
+     Loaded: loaded (/etc/systemd/system/node_exporter.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2024-10-17 09:18:23 UTC; 57min ago
+   Main PID: 4632 (node_exporter)
+...
+
+sudo systemctl status grafana-server.service 
+● grafana-server.service - Grafana instance
+     Loaded: loaded (/usr/lib/systemd/system/grafana-server.service; enabled; preset: enabled)
+     Active: active (running) since Thu 2024-10-17 09:18:27 UTC; 57min ago
+       Docs: http://docs.grafana.org
+   Main PID: 5008 (grafana)
+...
+```
+
+Всё запущено.
+
+Чтобы добавить в GitLab экспорт метрик, нужно залогиниться с правами администратора, слева в панели перейти в **Admin** > **Select Settings** > **Metrics and profiling**. Выбрать раздел **Metrics - Prometheus** и проставить галочку **Enable GitLab Prometheus metrics endpoint**.  
+Если галочка не была проставлена, то потребуется перезапустить GitLab.
+
+Также воспользуемся информацией [тут](https://docs.gitlab.com/ee/administration/monitoring/prometheus/#using-an-external-prometheus-server), чтобы изменить настройки GitLab, переконфигурировать его. Нужно разрешить прослушивание с любых IP, т.е. вместо `localhost` добавлять `0.0.0.0`. После изменений, переконфигурируем GitLab и перезапускаем службу:
+
+```bash
+sudo nano /etc/gitlab/gitlab.rb
+sudo gitlab-ctl reconfigure
+sudo gitlab-ctl restart
+sudo gitlab-ctl status
+```
+
+Мы подготовили self-managed хост GitLab к тому, чтобы метрики с него мог собирать внешний сервер Prometheus. Теперь, надо добавить в конфиг Prometheus записи с задачами для скраппинга метрик с GitLab.
+
+GitLab запущен на статическом IP-адресе и не использует в нашем случае HTTPS. В конфиге `/etc/prometheus/prometheus.yml` должны появиться следующие записи:
+
+```yaml
+  - job_name: gitlab-nginx
+    static_configs:
+      - targets:
+        - 51.250.76.41:8060
+  - job_name: gitlab-redis
+    static_configs:
+      - targets:
+        - 51.250.76.41:9121
+  - job_name: gitlab-postgres
+    static_configs:
+      - targets:
+        - 51.250.76.41:9187
+  - job_name: gitlab-node
+    static_configs:
+      - targets:
+        - 51.250.76.41:9100
+  - job_name: gitlab-workhorse
+    static_configs:
+      - targets:
+        - 51.250.76.41:9229
+  - job_name: gitlab-rails
+    metrics_path: "/-/metrics"
+    static_configs:
+      - targets:
+        - 51.250.76.41
+  - job_name: gitlab-sidekiq
+    static_configs:
+      - targets:
+        - 51.250.76.41:8082
+  - job_name: gitlab_exporter_database
+    metrics_path: "/database"
+    static_configs:
+      - targets:
+        - 51.250.76.41:9168
+  - job_name: gitlab_exporter_sidekiq
+    metrics_path: "/sidekiq"
+    static_configs:
+      - targets:
+        - 51.250.76.41:9168
+  - job_name: gitlab-gitaly
+    static_configs:
+      - targets:
+        - 51.250.76.41:9236
+  - job_name: gitlab-registry
+    static_configs:
+      - targets:
+        - 51.250.76.41:5001
+```
+
+Далее, мы можем зайти на узел с системой мониторинга:
+
+- `http://89.169.150.5:9090/targets` - интерфейс Prometheus
+- `http://89.169.150.5:9100/metrics` - интерфейс Prometheus (Node Exporter)
+- `http://89.169.150.5:9093/` - интерфейс Alert Manager
+- `http://89.169.150.5:3000/` - на интерфейс Grafana
+
+
+
 ## ДЗ 22: Ansible #3
 
 ДЗ во многом повторяет предыдущее, отличия в том, что в инфраструктуре формируется дополнительный хост мониторинга, и на нем настраивается Prometheus, Loki, Grafana.
@@ -419,208 +735,6 @@ Connection: close
 
 {"order_number":11,"route_dir":1,"route_id":"1","table_number":104,"trip_id":"1","trip_number":12,"trip_short_name":"00"}
 ```
-
-
-
-## ДЗ 23: Grafana + Prometheus
-
-В каталоге `monitoring/grafana_prometheus/terraform/` располагаются файлы:
-
-- `main.tf` - основной скрипт для разворачивания инфраструктуры
-- `output.tf` - выходные переменные, отобразят информацию о развернутом хосте
-- `provider.tf` - хранится информация для подключения к инфраструктуре Yandex Cloud
-- `terraform.tfvars` - хранятся чувствительные данные для создания инфраструктуры, он добавлен в .gitignore
-
-Должен быть создан и активирован локальный аккаунт для работы с Terraform в ya-cli (создавался в предыдущих ДЗ).  
-В конфиге `~/.terraformrc` должна быть настроена работа через зеркало (настраивалось в предыдущих ДЗ).
-
-Добавить в переменные окружения аутентификационные данные, это позволит не использовать `provider "yandex" {}` в коде:
-
-```bash
-yc config profile activate terraform-acc
-export YC_TOKEN=$(yc iam create-token)
-export YC_CLOUD_ID=$(yc config get cloud-id)
-export YC_FOLDER_ID=$(yc config get folder-id)
-export YC_ZONE="ru-central1-a"
-```
-
-Для валидации и развертывания выполнить следующие команды:
-
-```bash
-terraform init
-terraform validate
-terraform plan -var-file="terraform.tfvars"
-terraform apply -var-file="terraform.tfvars"
-```
-
-Для сворачивания инфраструктуры выполнить команды
-
-```bash
-terraform destroy
-```
-
-В каталоге `monitoring/grafana_prometheus/ansible/` располагаются файлы:
-
-- `ansible.cfg` - хранит конфигурацию ansible
-- `ansible.log` - файл лога выполнения ansible
-- `hosts.ini` - файл инвентаря со списком ВМ для настройки
-- `main.yml` - основной playbook-файл для запуска настройки
-- `mon_grafana.yml` - список задач для установки Grafana
-- `mon_prometheus.yml` - список задач для установки Prometheus
-- `mon_node_exporter.yml` - список задач для установки Node Exporter
-- `mon_alertmanager.yml` - список задач для установки Alert Manager
-- `pre_apt_update.yml` - список действий для установки необходимых пакетов, для работы системы мониторинга, перед выполнением основного перечня задач
-- `pre_create_users.yml` - список действий для создания пользователей и групп, перед выполнением основного перечня задач
-- `post_run.yml` - список действий по копированию конфигураций, файлов служб и запуску этих служб, после выполнения основного перечня задач
-
-Для запуска плейбука с настройкой в каталоге запустить скрипт командой:
-
-```bash
-ansible-playbook main.yml
-```
-
-По итогу, после запуска Terraform у нас будет готовая инфраструктура, получаем следующее:
-
-```bash
-  Enter a value: yes
-
-yandex_vpc_network.monitoring_net: Creating...
-yandex_vpc_network.monitoring_net: Creation complete after 3s [id=enpd973g0gqskldklrb2]
-yandex_vpc_subnet.monitoring_subnet: Creating...
-yandex_vpc_security_group.monitoring_sg: Creating...
-yandex_vpc_subnet.monitoring_subnet: Creation complete after 0s [id=e9b5rp4momhv8k5pcck6]
-yandex_vpc_security_group.monitoring_sg: Creation complete after 2s [id=enpukj470linckr2665n]
-yandex_compute_instance.monitoring: Creating...
-yandex_compute_instance.monitoring: Still creating... [10s elapsed]
-yandex_compute_instance.monitoring: Still creating... [20s elapsed]
-yandex_compute_instance.monitoring: Still creating... [30s elapsed]
-yandex_compute_instance.monitoring: Still creating... [40s elapsed]
-yandex_compute_instance.monitoring: Still creating... [50s elapsed]
-yandex_compute_instance.monitoring: Still creating... [1m0s elapsed]
-yandex_compute_instance.monitoring: Creation complete after 1m5s [id=fhmvpeoessc3aslbjb4s]
-
-Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
-
-Outputs:
-
-monitoring_host_name = "monitoring-host"
-monitoring_ip_address = "89.169.150.5"
-```
-
-После запуска Ansible у нас будет установленная и настроенная на указанной инфраструктуре система мониторинга Grafana+Prometheus, получаем следующее:
-
-```bash
-PLAY RECAP ******************************************************************************************************************
-mon_grafana_prom_1         : ok=35   changed=34   unreachable=0    failed=0    skipped=0    rescued=0    ignored=0 
-```
-
-Зайдем на ВМ и убедится, что службы запущены
-
-```bash
-sudo systemctl status prometheus.service 
-● prometheus.service - Prometheus Service
-     Loaded: loaded (/etc/systemd/system/prometheus.service; enabled; preset: enabled)
-     Active: active (running) since Thu 2024-10-17 09:18:22 UTC; 54min ago
-   Main PID: 4552 (prometheus)
-...
-
-sudo systemctl status alertmanager.service 
-● alertmanager.service - Alertmanager Service
-     Loaded: loaded (/etc/systemd/system/alertmanager.service; enabled; preset: enabled)
-     Active: active (running) since Thu 2024-10-17 09:18:25 UTC; 56min ago
-   Main PID: 4716 (alertmanager)
-...
-
-sudo systemctl status node_exporter.service 
-● node_exporter.service - Node Exporter
-     Loaded: loaded (/etc/systemd/system/node_exporter.service; enabled; preset: enabled)
-     Active: active (running) since Thu 2024-10-17 09:18:23 UTC; 57min ago
-   Main PID: 4632 (node_exporter)
-...
-
-sudo systemctl status grafana-server.service 
-● grafana-server.service - Grafana instance
-     Loaded: loaded (/usr/lib/systemd/system/grafana-server.service; enabled; preset: enabled)
-     Active: active (running) since Thu 2024-10-17 09:18:27 UTC; 57min ago
-       Docs: http://docs.grafana.org
-   Main PID: 5008 (grafana)
-...
-```
-
-Всё запущено.
-
-Чтобы добавить в GitLab экспорт метрик, нужно залогиниться с правами администратора, слева в панели перейти в **Admin** > **Select Settings** > **Metrics and profiling**. Выбрать раздел **Metrics - Prometheus** и проставить галочку **Enable GitLab Prometheus metrics endpoint**.  
-Если галочка не была проставлена, то потребуется перезапустить GitLab.
-
-Также воспользуемся информацией [тут](https://docs.gitlab.com/ee/administration/monitoring/prometheus/#using-an-external-prometheus-server), чтобы изменить настройки GitLab, переконфигурировать его. Нужно разрешить прослушивание с любых IP, т.е. вместо `localhost` добавлять `0.0.0.0`. После изменений, переконфигурируем GitLab и перезапускаем службу:
-
-```bash
-sudo nano /etc/gitlab/gitlab.rb
-sudo gitlab-ctl reconfigure
-sudo gitlab-ctl restart
-sudo gitlab-ctl status
-```
-
-Мы подготовили self-managed хост GitLab к тому, чтобы метрики с него мог собирать внешний сервер Prometheus. Теперь, надо добавить в конфиг Prometheus записи с задачами для скраппинга метрик с GitLab.
-
-GitLab запущен на статическом IP-адресе и не использует в нашем случае HTTPS. В конфиге `/etc/prometheus/prometheus.yml` должны появиться следующие записи:
-
-```yaml
-  - job_name: gitlab-nginx
-    static_configs:
-      - targets:
-        - 51.250.76.41:8060
-  - job_name: gitlab-redis
-    static_configs:
-      - targets:
-        - 51.250.76.41:9121
-  - job_name: gitlab-postgres
-    static_configs:
-      - targets:
-        - 51.250.76.41:9187
-  - job_name: gitlab-node
-    static_configs:
-      - targets:
-        - 51.250.76.41:9100
-  - job_name: gitlab-workhorse
-    static_configs:
-      - targets:
-        - 51.250.76.41:9229
-  - job_name: gitlab-rails
-    metrics_path: "/-/metrics"
-    static_configs:
-      - targets:
-        - 51.250.76.41
-  - job_name: gitlab-sidekiq
-    static_configs:
-      - targets:
-        - 51.250.76.41:8082
-  - job_name: gitlab_exporter_database
-    metrics_path: "/database"
-    static_configs:
-      - targets:
-        - 51.250.76.41:9168
-  - job_name: gitlab_exporter_sidekiq
-    metrics_path: "/sidekiq"
-    static_configs:
-      - targets:
-        - 51.250.76.41:9168
-  - job_name: gitlab-gitaly
-    static_configs:
-      - targets:
-        - 51.250.76.41:9236
-  - job_name: gitlab-registry
-    static_configs:
-      - targets:
-        - 51.250.76.41:5001
-```
-
-Далее, мы можем зайти на узел с системой мониторинга:
-
-- `http://89.169.150.5:9090/targets` - интерфейс Prometheus
-- `http://89.169.150.5:9100/metrics` - интерфейс Prometheus (Node Exporter)
-- `http://89.169.150.5:9093/` - интерфейс Alert Manager
-- `http://89.169.150.5:3000/` - на интерфейс Grafana
 
 
 
