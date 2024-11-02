@@ -1,0 +1,45 @@
+---
+
+- name: Add Kubernetes official GPG key
+  ansible.builtin.shell:
+    cmd: >
+      curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.31/deb/Release.key |
+      gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+    creates: '/etc/apt/keyrings/kubernetes-apt-keyring.gpg'
+
+- name: Change mode of Kubernetes official GPG key
+  ansible.builtin.file:
+    path: '/etc/apt/keyrings/kubernetes-apt-keyring.gpg'
+    state: file
+    mode: 'a+r'
+
+- name: Add Kubernetes repository
+  ansible.builtin.shell:
+    cmd: >
+      echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.31/deb/ /" |
+      tee /etc/apt/sources.list.d/kubernetes.list > /dev/null
+
+- name: Install Kubernetes
+  ansible.builtin.apt:
+    name:
+      - kubeadm
+      - kubectl
+      - kubelet
+    state: present
+    update_cache: yes
+
+- name: Create defaults for Kubelet
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/kubelet.default'
+    dest: '/etc/default/kubelet'
+    mode: '0644'
+  notify:
+    - systemd reload
+    - kubelet restart
+
+- name: Ensure Kubelet started
+  ansible.builtin.systemd:
+    name: kubelet
+    state: started
+    enabled: yes

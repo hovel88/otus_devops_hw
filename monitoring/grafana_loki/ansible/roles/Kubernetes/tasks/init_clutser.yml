@@ -1,0 +1,122 @@
+---
+
+- name: Master node(s) settings
+  when: "'masters' in group_names"
+  block:
+    # если что-то пойдет не так, отменить можно командой
+    #   sudo kubeadm reset --ignore-preflight-errors=all
+    - name: Intilizing Kubernetes Cluster
+      ansible.builtin.command: kubeadm init  --pod-network-cidr="{{ pod_cidr }}"  --service-cidr="{{ service_cidr }}"  --control-plane-endpoint="{{ control_plane_endpoint }}"
+      ignore_errors: yes
+      run_once: true
+      register: init_cluster
+
+    - pause: seconds=20
+
+    - name: Create directory for kube config
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.file:
+        path: '/home/{{ ansible_user }}/.kube'
+        state: directory
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0755'
+
+    - name: Copy '/etc/kubernetes/admin.conf' to user's home directory '/home/{{ ansible_user }}/.kube/config'
+      become_user: root
+      become_method: sudo
+      become: yes
+      ansible.builtin.copy:
+        src: '/etc/kubernetes/admin.conf'
+        dest: '/home/{{ ansible_user }}/.kube/config'
+        remote_src: yes
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0600'
+
+    - name: Configure kubectl command auto-completion
+      ansible.builtin.lineinfile:
+        dest: '/home/{{ ansible_user }}/.bashrc'
+        line: 'source <(kubectl completion bash)'
+        insertafter: EOF
+
+    - name: Create directory for manifest file(s)
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.file:
+        path: '/home/{{ ansible_user }}/cni-{{ cni_network_driver }}'
+        state: directory
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0755'
+
+    - name: Copy '{{ cni_network_driver }}' CNI (Container Networking Interface) file(s)
+      ansible.builtin.copy:
+        src: 'files/{{ cni_network_driver }}/{{ item }}'
+        dest: '/home/{{ ansible_user }}/cni-{{ cni_network_driver }}/'
+        owner: '{{ ansible_user }}'
+        group: '{{ ansible_user }}'
+        mode: '0644'
+        remote_src: false
+      loop:
+        - 'tigera-operator.yaml'
+        - 'custom-resources.yaml'
+
+    - name: Install '{{ cni_network_driver }}' CNI (Container Networking Interface)
+      become_user: user
+      become_method: sudo
+      become: yes
+      ansible.builtin.command: kubectl create -f /home/{{ ansible_user }}/cni-{{ cni_network_driver }}/{{ item }}
+      loop:
+        - 'tigera-operator.yaml'
+        - 'custom-resources.yaml'
+
+    - pause: seconds=10
+
+    - name: Get the token for joining the nodes with Kuberentes master
+      ansible.builtin.shell: kubeadm token create --print-join-command
+      register: kubernetes_join_command
+
+    - debug:
+        msg: '{{ kubernetes_join_command.stdout }}'
+
+    - name: Open ports on a firewall for Master
+      ansible.builtin.iptables:
+        action: insert
+        rule_num: 1
+        chain: INPUT
+        protocol: tcp
+        destination_port: "{{ item }}"
+        jump: ACCEPT
+      loop:
+        - "6443"
+        - "2379:2380"
+        - "10250:10252"
+
+    - name: Save firewall rule
+      ansible.builtin.shell: netfilter-persistent save
+
+- name: Worker node(s) settings
+  when: "'workers' in group_names"
+  block:
+    - name: Open ports on a firewall for Worker
+      ansible.builtin.iptables:
+        action: insert
+        rule_num: 1
+        chain: INPUT
+        protocol: tcp
+        destination_port: "{{ item }}"
+        jump: ACCEPT
+      loop:
+        - "10250"
+        - "30000:32767"
+
+    - name: Save firewall rule
+      ansible.builtin.shell: netfilter-persistent save
+
+    - name: Join the Worker nodes with the Master
+      ansible.builtin.shell: "{{ hostvars[groups['masters'].0].kubernetes_join_command.stdout }}"
+      ignore_errors: yes

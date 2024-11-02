@@ -1,0 +1,8 @@
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: routetasker-configmap
+  namespace: routetasker
+data:
+  db_table_name: route_tasks
+  trace_endpoint: http://{{ monitor_endpoint }}:4317

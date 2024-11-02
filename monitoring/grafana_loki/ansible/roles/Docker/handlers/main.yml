@@ -1,0 +1,11 @@
+---
+
+- name: systemd reload
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: docker restart
+  ansible.builtin.systemd:
+    name: docker
+    state: restarted
+    enabled: yes

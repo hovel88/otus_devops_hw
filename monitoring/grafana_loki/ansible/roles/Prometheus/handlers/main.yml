@@ -1,0 +1,17 @@
+---
+
+- name: systemd reload
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: alertmanager restart
+  ansible.builtin.systemd:
+    name: alertmanager
+    state: restarted
+    enabled: yes
+
+- name: prometheus restart
+  ansible.builtin.systemd:
+    name: prometheus
+    state: restarted
+    enabled: yes

@@ -1,0 +1,7 @@
+---
+
+- name: Prepare for install Loki
+  include_tasks: tasks/prepare.yml
+
+- name: Install Loki
+  include_tasks: tasks/loki.yml

@@ -1,0 +1,5 @@
+---
+
+env: staging
+control_plane_endpoint: staging-kuber-cluster
+monitor_endpoint: staging-monitor

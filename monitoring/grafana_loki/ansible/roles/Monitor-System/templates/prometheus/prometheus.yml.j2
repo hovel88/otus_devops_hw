@@ -1,0 +1,45 @@
+global:
+  scrape_interval: 10s      # Set the scrape interval to every 10 seconds. Default is every 1 minute.
+  evaluation_interval: 10s  # Evaluate rules every 10 seconds. The default is every 1 minute.
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+      - targets: ['alertmanager_srv:9093']
+
+# Load rules once and periodically evaluate them according to the global 'evaluation_interval'.
+rule_files:
+  - '/alertrules/rules.yml'
+
+# A scrape configuration containing exactly one endpoint to scrape:
+scrape_configs:
+  - job_name: 'prometheus_srv'
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['prometheus_srv:9090']
+
+  - job_name: 'loki_srv'
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['loki_srv:3100']
+
+  - job_name: 'tempo_srv'
+    static_configs:
+      - targets: [ 'tempo_srv:3200' ]
+
+  - job_name: 'nodes'
+    scrape_interval: 10s
+    static_configs:
+{% for cluster_node in groups['cluster'] %}
+      - targets:
+          - '{{ hostvars[ cluster_node ].ansible_host }}:9100'
+        labels:
+          node: '{{ cluster_node }}'
+          env: '{{ env }}'
+{% endfor %}
+
+  - job_name: 'application'
+    static_configs:
+      - targets:
+        - 'routetasker.{{ network_load_balancer_ip }}.nip.io'

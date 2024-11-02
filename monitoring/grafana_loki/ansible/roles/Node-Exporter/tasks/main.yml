@@ -1,0 +1,4 @@
+---
+
+- name: Install Node-Exporter
+  include_tasks: tasks/node-exporter.yml

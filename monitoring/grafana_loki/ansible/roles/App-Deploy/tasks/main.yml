@@ -1,0 +1,52 @@
+---
+
+- name: Create directory for manifest file(s)
+  # become_user: user
+  # become_method: sudo
+  # become: yes
+  ansible.builtin.file:
+    path: '/home/{{ ansible_user }}/app-manifests'
+    state: directory
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0755'
+
+- name: Copy 'app' manifest
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/{{ item }}'
+    dest: '/home/{{ ansible_user }}/app-manifests/'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0644'
+  loop:
+    - 'namespace.yaml'
+    - 'secret.yaml'
+    - 'volume.yaml'
+    - 'service_db.yaml'
+    - 'service_server.yaml'
+
+- name: Copy 'app' ingress and configmap
+  ansible.builtin.template:
+    src: 'templates/{{ item  }}.j2'
+    dest: '/home/{{ ansible_user }}/app-manifests/{{ item  }}'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0644'
+  loop:
+    - 'ingress.yaml'
+    - 'configmap.yaml'
+
+- name: Apply 'app' manifest
+  # become_user: user
+  # become_method: sudo
+  # become: yes
+  ansible.builtin.command: kubectl apply -f ~/app-manifests/{{ item }}
+  loop:
+    - 'namespace.yaml'
+    - 'configmap.yaml'
+    - 'secret.yaml'
+    - 'volume.yaml'
+    - 'service_db.yaml'
+    - 'service_server.yaml'
+    - 'ingress.yaml'

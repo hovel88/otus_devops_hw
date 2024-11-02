@@ -1,0 +1,4 @@
+---
+
+prometheus_version: 2.54.0
+alertmanager_version: 0.27.0

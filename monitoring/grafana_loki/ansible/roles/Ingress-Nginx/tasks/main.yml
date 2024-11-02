@@ -1,0 +1,4 @@
+---
+
+- name: Install Ingress-Nginx
+  include_tasks: tasks/ingress_nginx.yml

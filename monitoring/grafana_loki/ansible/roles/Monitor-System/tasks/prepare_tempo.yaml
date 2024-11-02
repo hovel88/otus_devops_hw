@@ -1,0 +1,17 @@
+---
+
+- name: Create directory for Tempo
+  ansible.builtin.file:
+    path: '/home/{{ ansible_user }}/tempo'
+    state: directory
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0755'
+
+- name: Copy Tempo config file to '/home/{{ ansible_user }}/tempo/'
+  ansible.builtin.template:
+    src: 'templates/tempo/tempo.yml.j2'
+    dest: '/home/{{ ansible_user }}/tempo/tempo.yml'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0664'

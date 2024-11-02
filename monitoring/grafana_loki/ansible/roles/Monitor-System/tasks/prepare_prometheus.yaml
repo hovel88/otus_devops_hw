@@ -1,0 +1,29 @@
+---
+
+- name: Create directory for Prometheus
+  ansible.builtin.file:
+    path: '/home/{{ ansible_user }}/{{ item }}'
+    state: directory
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0755'
+  loop:
+    - 'prometheus'
+    - 'alertrules'
+
+- name: Copy Prometheus alertrules file to '/home/{{ ansible_user }}/alertrules/'
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/alertrules/rules.yml'
+    dest: '/home/{{ ansible_user }}/alertrules'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0664'
+
+- name: Copy Prometheus config file to '/home/{{ ansible_user }}/prometheus/'
+  ansible.builtin.template:
+    src: 'templates/prometheus/prometheus.yml.j2'
+    dest: '/home/{{ ansible_user }}/prometheus/prometheus.yml'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0664'

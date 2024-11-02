@@ -1,0 +1,18 @@
+---
+
+- name: Create directory for Grafana
+  ansible.builtin.file:
+    path: '/home/{{ ansible_user }}/grafana'
+    state: directory
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0755'
+
+- name: Copy Grafana datasources file to '/home/{{ ansible_user }}/grafana/'
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/grafana/datasources.yaml'
+    dest: '/home/{{ ansible_user }}/grafana'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0664'

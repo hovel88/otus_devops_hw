@@ -1,0 +1,172 @@
+volumes:
+  prometheus-data: {}
+  grafana-data: {}
+  tempo-data: {}
+
+networks:
+  monitor_network:
+    driver: bridge
+
+services:
+  prometheus_srv:
+    image: prom/prometheus
+    container_name: "prometheus_srv"
+    hostname: "prometheus_srv"
+    # privileged: true
+    networks:
+      - monitor_network
+    ports:
+      - 9090:9090 # server
+      # - 9091:9091 # Pushgateway
+      # - 9093:9093 # Alertmanager
+      # - 9094:9094 # Alertmanager clustering
+      # - 9100:9100 # Prometheus Exporters (9100-9563)
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./alertrules/rules.yml:/alertrules/rules.yml
+      - prometheus-data:/prometheus
+    # command:
+    #   - -config.file=/etc/prometheus/prometheus.ymls
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+
+
+  alertmanager_srv:
+    image: prom/alertmanager
+    container_name: "alertmanager_srv"
+    hostname: "alertmanager_srv"
+    # privileged: true
+    networks:
+      - monitor_network
+    ports:
+      - 9093:9093
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml
+    # command:
+    #   - -config.file=/etc/alertmanager/alertmanager.yml
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+
+
+  loki_srv:
+    image: grafana/loki:latest
+    container_name: "loki_srv"
+    hostname: "loki_srv"
+    networks:
+      - monitor_network
+    ports:
+      - 3100:3100 # loki
+      - 9096:9096 # loki grpc
+    volumes:
+      - ./loki/loki-config.yaml:/etc/loki/loki-config.yaml
+    command:
+      - -config.file=/etc/loki/loki-config.yaml
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+
+
+  memcached:
+    image: memcached:1.6.29
+    container_name: "memcached"
+    networks:
+      - monitor_network
+    ports:
+      - 11211:11211
+    environment:
+      - MEMCACHED_MAX_MEMORY=64m  # Set the maximum memory usage
+      - MEMCACHED_THREADS=4       # Number of threads to use
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+  tempo_init:
+    image: &tempoImage grafana/tempo:latest
+    user: root
+    networks:
+      - monitor_network
+    entrypoint:
+      - "chown"
+      - "10001:10001"
+      - "/var/tempo"
+    volumes:
+      - tempo-data:/var/tempo
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+  tempo_srv:
+    image: *tempoImage
+    container_name: "tempo_srv"
+    hostname: "tempo_srv"
+    networks:
+      - monitor_network
+    ports:
+      - 3200:3200   # tempo
+      - 14268:14268 # jaeger ingest
+      - 9095:9095   # tempo grpc
+      - 4317:4317   # otlp grpc
+      - 4318:4318   # otlp http
+      - 9411:9411   # zipkin
+    volumes:
+      - ./tempo/tempo.yml:/etc/tempo.yml
+      - tempo-data:/var/tempo
+    command:
+      - -config.file=/etc/tempo.yml
+    depends_on:
+      - tempo_init
+      - memcached
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+
+
+  jaeger_srv:
+    image: jaegertracing/all-in-one
+    container_name: "jaeger_srv"
+    hostname: "jaeger_srv"
+    networks:
+      - monitor_network
+    ports:
+      - 16686:16686 # jaeger
+      - 14317:4317   # otlp grpc
+      - 14318:4318   # otlp http
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+
+
+
+  grafana_srv:
+    image: grafana/grafana
+    container_name: "grafana_srv"
+    hostname: "grafana_srv"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+      - GF_FEATURE_TOGGLES_ENABLE=traceqlEditor metricsSummary
+    networks:
+      - monitor_network
+    ports:
+      - 3000:3000
+    volumes:
+      - ./grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
+      - grafana-data:/var/lib/grafana
+    logging:
+      driver: "json-file"
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"

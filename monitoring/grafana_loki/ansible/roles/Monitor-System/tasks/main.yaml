@@ -1,0 +1,33 @@
+---
+
+- name: Prepare Prometheus
+  include_tasks: tasks/prepare_prometheus.yaml
+
+- name: Prepare Alertmanager
+  include_tasks: tasks/prepare_alertmanager.yaml
+
+- name: Prepare Loki
+  include_tasks: tasks/prepare_loki.yaml
+
+- name: Prepare Tempo
+  include_tasks: tasks/prepare_tempo.yaml
+
+- name: Prepare Grafana
+  include_tasks: tasks/prepare_grafana.yaml
+
+- name: Copy 'compose.yml' file to target host
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/compose.yml'
+    dest: '/home/{{ ansible_user }}/compose.yml'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0644'
+
+- name: Intilizing Monitor stack
+  ansible.builtin.command: docker compose up -d
+  register: output
+
+# - name: Show results
+#   ansible.builtin.debug:
+#     var: output

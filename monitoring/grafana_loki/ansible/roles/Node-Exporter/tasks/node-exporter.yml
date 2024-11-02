@@ -1,0 +1,9 @@
+---
+
+- name: Add Node-Exporter repository
+  ansible.builtin.command: helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update
+
+- name: Upgrade Node-Exporter Controller
+  ansible.builtin.command: helm upgrade --install prometheus-node-exporter prometheus-community/prometheus-node-exporter -n monitoring --create-namespace
+
+- pause: seconds=20

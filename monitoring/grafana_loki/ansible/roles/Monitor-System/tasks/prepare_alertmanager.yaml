@@ -1,0 +1,18 @@
+---
+
+- name: Create directory for Alertmanager
+  ansible.builtin.file:
+    path: '/home/{{ ansible_user }}/alertmanager'
+    state: directory
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0755'
+
+- name: Copy Alertmanager config file to '/home/{{ ansible_user }}/alertmanager/'
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/alertmanager/alertmanager.yml'
+    dest: '/home/{{ ansible_user }}/alertmanager'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0664'

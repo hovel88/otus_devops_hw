@@ -1,0 +1,4 @@
+---
+
+ingress_nginx_service_node_port_http: 32080
+ingress_nginx_service_node_port_https: 32443

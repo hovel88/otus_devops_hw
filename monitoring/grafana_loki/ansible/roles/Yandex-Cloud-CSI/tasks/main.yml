@@ -1,0 +1,4 @@
+---
+
+- name: Install Yandex-Cloud-CSI driver
+  include_tasks: tasks/yc_csi.yml

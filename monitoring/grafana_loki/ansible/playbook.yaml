@@ -1,0 +1,59 @@
+- name: Deploy Kubernetes cluster
+  hosts: cluster
+  remote_user: user
+  become: true
+  become_method: sudo
+  become_user: root
+  connection: ssh
+  gather_facts: yes
+
+  roles:
+    - Kubernetes
+
+
+
+- name: Deploy Common Services
+  hosts: masters
+  remote_user: user
+  become: true
+  become_method: sudo
+  become_user: user
+  connection: ssh
+  gather_facts: yes
+
+  roles:
+    - Cert-Manager
+    - Ingress-Nginx
+    - Kubernetes-Dashboard
+    - Yandex-Cloud-CSI
+    - Node-Exporter
+    - Promtail
+
+
+
+- name: Deploy Monitoring & Logging servers
+  hosts: monitor
+  remote_user: monitor
+  become: true
+  become_method: sudo
+  become_user: root
+  connection: ssh
+  gather_facts: yes
+
+  roles:
+    - Docker
+    - Monitor-System
+
+
+
+- name: Deploy My Application
+  hosts: masters
+  remote_user: user
+  become: true
+  become_method: sudo
+  become_user: user
+  connection: ssh
+  gather_facts: yes
+
+  roles:
+    - App-Deploy

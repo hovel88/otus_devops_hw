@@ -1,0 +1,19 @@
+---
+
+- name: Prepare for install Kubernetes
+  include_tasks: tasks/prepare.yml
+
+- name: Install Helm
+  include_tasks: tasks/install_helm.yml
+
+- name: Install Containerd
+  include_tasks: tasks/install_containerd.yml
+
+- name: Install Kubernetes
+  include_tasks: tasks/install_kubernetes.yml
+
+- name: Refresh cluster nodes
+  include_tasks: tasks/reboot.yml
+
+- name: Init Kubernetes cluster
+  include_tasks: tasks/init_clutser.yml

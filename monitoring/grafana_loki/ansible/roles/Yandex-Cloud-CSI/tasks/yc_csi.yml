@@ -1,0 +1,50 @@
+---
+
+- name: Upload Yandex service account key file
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/sa-key/sa-key.json'
+    dest: '/tmp/'
+    decrypt: yes
+    mode: '0600'
+
+- name: Create Yandex CSI (Container Storage Interface) secret from service account key file
+  ansible.builtin.command: kubectl create secret generic yc-csi-sa-key --from-file=/tmp/sa-key.json -n kube-system
+
+- pause: seconds=40
+
+- name: Create directory for manifest file(s)
+  ansible.builtin.file:
+    path: '/home/{{ ansible_user }}/yc-csi-driver'
+    state: directory
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0755'
+
+- name: Copy 'yc-csi-driver' manifest
+  ansible.builtin.copy:
+    remote_src: no
+    src: 'files/yc-csi-driver/{{ item }}'
+    dest: '/home/{{ ansible_user }}/yc-csi-driver/'
+    owner: '{{ ansible_user }}'
+    group: '{{ ansible_user }}'
+    mode: '0644'
+  loop:
+    - 'yc-csi-configmap.yaml'
+    - 'controller.yaml'
+    - 'driver.yaml'
+    - 'node.yaml'
+    - 'rbac.yaml'
+    - 'storage-class.yaml'
+
+- name: Apply 'yc-csi-driver' manifest
+  ansible.builtin.command: kubectl apply -f ~/yc-csi-driver/{{ item }}
+  loop:
+    - 'yc-csi-configmap.yaml'
+    - 'controller.yaml'
+    - 'driver.yaml'
+    - 'node.yaml'
+    - 'rbac.yaml'
+    - 'storage-class.yaml'
+
+- pause: seconds=10

@@ -1,0 +1,60 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: routetasker-db-service
+  namespace: routetasker
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: ""
+spec:
+  selector:
+    app: routetasker-db
+  ports:
+    - protocol: TCP
+      port: 5432
+
+---
+
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: routetasker-db
+  namespace: routetasker
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: ""
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: routetasker-db
+  template:
+    metadata:
+      labels:
+        app: routetasker-db
+    spec:
+      containers:
+        - name: routetasker-db
+          image: cr.yandex/crpdugj0tquhf6pqn9d6/route-tasker-db:20241031T133004
+          imagePullPolicy: IfNotPresent         # Always
+          ports:
+            - containerPort: 5432
+          env:
+            - name: DB_TABLE
+              valueFrom:
+                configMapKeyRef:
+                  name: routetasker-configmap   # имя ConfigMap, откуда берется переменная
+                  key: db_table_name            # ключ, значение которого извлекается
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: routetasker-secret      # имя Secret, откуда берется переменная
+                  key: db_password              # ключ, значение которого извлекается
+          volumeMounts:
+            - name: routetasker-db-volume
+              mountPath: /var/lib/postgresql/data
+              subPath: db
+      volumes:
+        - name: routetasker-db-volume
+          persistentVolumeClaim:
+            claimName: routetasker-db-claim
+      imagePullSecrets:
+        - name: registry-secret
