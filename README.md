@@ -1,5 +1,218 @@
 # lachugin_project
 
+## ДЗ 24: Grafana + Loki
+
+Должен быть создан и активирован локальный аккаунт для работы с Terraform в ya-cli (создавался в предыдущих ДЗ).  
+В конфиге `~/.terraformrc` должна быть настроена работа через зеркало (настраивалось в предыдущих ДЗ).
+
+В каталоге `monitoring/grafana_loki/terraform` генерируется инфраструктура:
+
+- выделяется статический IP адрес (для сетевого балансировщика на кластер Kubernetes)
+- выделяется статический IP адрес (для сетевого балансировщика на систему мониторинга и логирования)
+- сеть и подсеть
+- группа безопасности с правилами
+
+| Тип | Протокол | Диапазон портов | Тип источника | Источник | Описание |
+|---|---|---|---|---|---|
+| **IN** | TCP | 30000-32767 | CIDR | 0.0.0.0/0 | входящий трафик к сервисам |
+| **IN** | TCP | 22 | CIDR | 0.0.0.0/0 | подключение по SSH |
+| **IN** | TCP | 0-65535 | Проверка состояния балансировщика |  | сетевой балансировщик нагрузки |
+| **IN** | Any | 0-65535 | Группа безопасности | Self | служебный трафик между мастером и узлами |
+| **IN** | Any | 0-65535 | CIDR | 192.168.0.0/16 | трафик между pods |
+| **IN** | Any | 0-65535 | CIDR | 172.16.0.0/24 | трафик между services |
+| **IN** | TCP | 3000 | CIDR | 0.0.0.0/0 | входящий трафик к Grafana |
+| **IN** | TCP | 9090 | CIDR | 0.0.0.0/0 | входящий трафик к Prometheus |
+| **IN** | TCP | 9093 | CIDR | 0.0.0.0/0 | входящий трафик к Alertmanager |
+| **IN** | TCP | 3100 | CIDR | 0.0.0.0/0 | входящий трафик к Loki |
+| **OUT** | Any | 0-65535 | CIDR | 0.0.0.0/0 | весь исходящий трафик |
+
+- ВМ бастиона (динамический WAN IP адрес)
+- ВМ системы мониторинга и логирования (LAN IP адрес `10.20.30.10`)
+- ВМ мастера 1 кластера Kubernetes (LAN IP адрес `10.20.30.40`)
+- ВМ воркера 1 кластера Kubernetes (LAN IP адрес `10.20.30.101`)
+- ВМ воркера 2 кластера Kubernetes (LAN IP адрес `10.20.30.102`)
+- DNS с записью с именем кластера (нужно будет при инициализации кластера Kubernetes)
+
+  - тип DNS `внутренний`
+  - сеть `kuber-network`
+  - тип записи `А`
+  - IP адрес `10.20.30.40`
+
+- DNS с записью с именем хоста мониторинга и логирования (нужно будет для настройки отправки логов)
+
+  - тип DNS `внутренний`
+  - сеть `kuber-network`
+  - тип записи `А`
+  - IP адрес `10.20.30.10`
+
+- сетевой балансировщик, со статическим WAN IP адресом, который проверяет жизнеспособность воркера 1 и воркера 2 кластера по портам 80 и 443
+
+- сетевой балансировщик, со статическим WAN IP адресом, который проверяет жизнеспособность системы мониторинга по Grafana endpoint (`http://10.20.30.10:3000/healthz`)
+
+По итогу развертывания инфраструктуры Terraform создает динамический инвентарь - файл в каталоге `monitoring/grafana_loki/dynamic-inventory/`, который будет называться или **production** или **staging**.
+
+Структура файла находится в темплейте `ansible/dynamic-inventory.tmpl`. Формируется инвентарь следующего вида:
+
+```ini
+[loadbalancer]
+${nlb_name} ansible_host=${nlb_wan_addr}
+
+[bastion]
+${bastion_name} ansible_host=${bastion_wan_addr}
+
+
+
+[monitor]
+${monitor_name} ansible_host=${monitor_ip}
+
+[monitor:vars]
+ansible_user=monitor
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ProxyCommand="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 22 -W %h:%p -q bastion@${bastion_wan_addr}"'
+
+
+
+[masters]
+${master_0_name} ansible_host=${master_0_ip}
+
+[masters:vars]
+ansible_user=user
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ProxyCommand="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 22 -W %h:%p -q bastion@${bastion_wan_addr}"'
+
+[workers]
+${worker_1_name} ansible_host=${worker_1_ip}
+${worker_2_name} ansible_host=${worker_2_ip}
+
+[workers:vars]
+ansible_user=user
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ProxyCommand="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 22 -W %h:%p -q bastion@${bastion_wan_addr}"'
+
+
+
+[cluster:children]
+masters
+workers
+
+[${env}:children]
+monitor
+masters
+workers
+```
+
+Достигается это за счет следующего кода в файле `monitoring/grafana_loki/terraform/infra/infrastructure.tf`:
+
+```hcl
+resource "local_file" "hosts_ini" {
+    filename = "../../../dynamic-inventory/${var.env}"
+    content  = templatefile("../../../dynamic-inventory.tmpl",
+        {
+            env              = "${var.env}"
+            nlb_name         = "${module.nlb_kuber.name}"
+            nlb_wan_addr     = "${module.nlb_kuber_public_ip.address}"
+            bastion_name     = "${module.bastion_host.name}"
+            bastion_wan_addr = "${module.bastion_host.nat_ip_address}"
+            monitor_name     = "${module.monitor_host.name}"
+            monitor_ip       = "${module.monitor_host.ip_address}"
+            master_0_name    = "${module.kuber_master_1.name}"
+            master_0_ip      = "${module.kuber_master_1.ip_address}"
+            worker_1_name    = "${module.kuber_worker_1.name}"
+            worker_1_ip      = "${module.kuber_worker_1.ip_address}"
+            worker_2_name    = "${module.kuber_worker_2.name}"
+            worker_2_ip      = "${module.kuber_worker_2.ip_address}"
+        }
+    )
+}
+```
+
+Дальнейшая настройка ВМ производится через Ansible. Для этого сформировано несколько ролей в каталоге `monitoring/grafana_loki/ansible/roles`. Все роли имеют одинаковую структуру каталогов (формировалась структура командой `ansible-galaxy init <rolename>`):
+
+- `defaults` - переменные используемые в роли, их значения по умолчанию (не используется, сделано через var)
+- `files` - файлы конфигурации, манифесты и прочее, которые надо скопировать на хост
+- `handlers` - тут находятся задачи для перезапуска службы
+- `meta` - описание роли, метаданные
+- `tasks` - тут список задач, которые запускаются, чтобы достигнуть цели
+- `templates` - файлы шаблонов конфигураций и манифестов
+- `vars` - переменные используемые в роли
+
+Роли:
+
+- **Kubernetes** - центральная роль, запускает формирование Kubernetes кластера, инициализацию, связывание нод и т.д.
+- **Cert-Manager** - роль, производящая установку в кластер Cert-Manager
+- **Ingress-Nginx** - роль, производящая установку в кластер Ingress-Nginx
+- **Kubernetes-Dashboard** - роль, производящая установку в кластер Dashboard
+- **Node-Exporter** - роль, производящая установку в кластер Node-Exporter
+- **Promtail** - роль, производящая установку в кластер Promtail
+- **Yandex-Cloud-CSI** - роль, производящая установку в кластер CSI драйвера для работы с дисками в YC
+- **Docker** - роль, производящая подготовку хоста мониторинга и логирования, настраивается система Docker и Compose (со всеми необходимыми пакетами)
+- **Monitor-System** - роль, производящая установку на хост мониторинга и логирования всех необходимых конфигураций для Prometheus, Tempo, Grafana, Loki, именованных томов, а также docker-compose.yml файл для развертывания системы мониторинга
+- **App-Deploy** - роль, производящая установку в кластер нашего приложения
+
+#### Для запуска
+
+Добавить в переменные окружения аутентификационные данные, это позволит не использовать `provider "yandex" {}` в коде:
+
+```bash
+yc config profile activate terraform-acc
+export YC_TOKEN=$(yc iam create-token)
+export YC_CLOUD_ID=$(yc config get cloud-id)
+export YC_FOLDER_ID=$(yc config get folder-id)
+export YC_ZONE="ru-central1-a"
+```
+
+Запуск плейбука производится из каталога `monitoring/grafana_loki/ansible` командой:
+
+```bash
+ansible-playbook playbook.yaml -l production --vault-password-file ansible-vault.txt
+```
+
+Для валидации и развертывания выполнить следующие команды:
+
+```bash
+terraform init
+terraform validate
+terraform plan -var-file="terraform.tfvars"
+terraform apply -var-file="terraform.tfvars"
+```
+
+После запуска Terraform имеем:
+
+```bash
+$ terraform apply -var-file="terraform.tfvars"
+...
+Apply complete! Resources: 21 added, 0 changed, 0 destroyed.
+```
+
+После запуска Ansible имеем:
+
+```bash
+ansible-playbook playbook.yaml -l production --vault-password-file ansible-vault.txt
+...
+PLAY RECAP ******************************************************************************************************************
+production-kuber-master-1  : ok=99   changed=63   unreachable=0    failed=0    skipped=3    rescued=0    ignored=0   
+production-kuber-worker-1  : ok=42   changed=27   unreachable=0    failed=0    skipped=10   rescued=0    ignored=0   
+production-kuber-worker-2  : ok=42   changed=27   unreachable=0    failed=0    skipped=10   rescued=0    ignored=0   
+production-monitor-host    : ok=31   changed=18   unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+Проверяем работоспособность приложения, отправкой REST-запроса:
+
+```bash
+$ curl -i "https://routetasker.84.201.174.242.nip.io/api/routetask?VGN=1000&boardID=777777777"
+HTTP/2 200 
+date: Tue, 05 Nov 2024 06:35:39 GMT
+content-type: application/json
+content-length: 122
+strict-transport-security: max-age=31536000; includeSubDomains
+
+{"order_number":11,"route_dir":1,"route_id":"1","table_number":102,"trip_id":"1","trip_number":12,"trip_short_name":"00"}
+```
+
+Далее, мы можем зайти на узел с системой мониторинга:
+
+- `http://89.169.150.5:3000/` - интерфейс Grafana
+- `https://dashboard.84.201.174.242.nip.io/` - интерфейс Kubernetes-Dashboard (для авторизации в WEB-морде нужно будет ввести токен, он заносится в логи Ansible при установке Kubernetes-Dashboard)
+
+
+
 ## ДЗ 25: Логирование приложений
 
 Было в значительной степени переработано приложение сервера `src/server/route_tasker_server.py`.

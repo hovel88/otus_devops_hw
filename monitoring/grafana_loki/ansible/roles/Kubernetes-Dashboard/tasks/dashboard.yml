@@ -42,7 +42,7 @@
 - pause: seconds=20
 
 - name: Get the token for Kubernetes-Dashboard
-  ansible.builtin.shell: kubectl get secret admin-user -n kubernetes-dashboard -o jsonpath={'.data.token'} | base64 -d | sudo tee /tmp/kubernetes-dashboard-admin-user-secret ; sudo cat /tmp/kubernetes-dashboard-admin-user-secret
+  ansible.builtin.shell: kubectl get secret admin-user -n kubernetes-dashboard -o jsonpath={'.data.token'} | base64 -d | sudo tee /tmp/kubernetes-dashboard-admin-user-secret
   register: kubernetes_dashboard_admin_user
 
 - debug:

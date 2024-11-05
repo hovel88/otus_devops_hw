@@ -24,4 +24,4 @@ terraform-acc-static-access-key.json
 *.log
 
 ansible/dynamic-inventory/*
-resource-urls.*
+monitoring/grafana_loki/dynamic-inventory/*

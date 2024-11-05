@@ -65,9 +65,9 @@
     groups: docker
     append: yes
     create_home: no
-  notify:
-    - systemd reload
-    - docker restart
+  # notify:
+  #   - systemd reload
+  #   - docker restart
 
 - name: Ensure Docker started
   ansible.builtin.systemd:

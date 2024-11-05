@@ -1,7 +1,0 @@
----
-
-- name: Prepare for install Grafana
-  include_tasks: tasks/prepare.yml
-
-- name: Install Grafana
-  include_tasks: tasks/grafana.yml
